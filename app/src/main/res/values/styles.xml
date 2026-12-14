@@ -23,6 +23,12 @@
     <style name="ShapeAppearance.App.Circle" parent="ShapeAppearance.Material3.Corner.ExtraLarge">
         <item name="cornerSize">50%</item>
     </style>
+    <style name="ShapeAppearance.App.RoutePanel" parent="ShapeAppearance.Material3.Corner.ExtraLarge">
+        <item name="cornerSizeTopLeft">28dp</item>
+        <item name="cornerSizeTopRight">28dp</item>
+        <item name="cornerSizeBottomLeft">0dp</item>
+        <item name="cornerSizeBottomRight">0dp</item>
+    </style>
     <style name="DialogAnimFadeInFadeOut" parent="android:Animation">
         <item name="android:windowEnterAnimation">@anim/anim_fade_in</item>
         <item name="android:windowExitAnimation">@anim/anim_fade_out</item>

@@ -1,0 +1,4 @@
+<resources>
+    <string name="setting_route_offset_strength">路线播放加盐</string>
+    <string name="setting_route_offset_strength_summary">随机偏移 0–50 米，每步 1 米，0 米关闭。开始播放时生效，沿加盐轨迹保持设定速度；循环衔接不瞬移，暂停保持原位。</string>
+</resources>

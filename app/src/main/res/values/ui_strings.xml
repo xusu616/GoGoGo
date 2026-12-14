@@ -12,6 +12,9 @@
     <string name="ui_damping">弹簧阻尼</string>
     <string name="ui_damping_summary">越小越有弹性，1 为无振荡回弹</string>
     <string name="ui_colors">主题颜色</string>
+    <string name="ui_panels">面板外观</string>
+    <string name="ui_route_panel_black_background">路线底边栏黑色背景</string>
+    <string name="ui_route_panel_black_background_summary">开启后，在路线卡片圆角后显示黑色背景；关闭时自然透出地图</string>
     <string name="ui_presets">预设颜色</string>
     <string name="ui_custom_color">自定义色环</string>
     <string name="ui_original">原版青绿</string>
@@ -30,10 +33,10 @@
     <string name="route_leg">第 %1$d 段：%2$.0f m · %3$s</string>
     <string name="route_return_leg">返程：%1$.0f m · %2$s</string>
     <string name="route_circle">每圈 %1$s（含返程）</string>
-    <string name="history_search_hint">搜索位置或坐标</string>
+    <string name="history_search_hint">搜索位置、路线或坐标</string>
     <string name="history_clear">清空历史</string>
     <string name="history_edit">修改名称</string>
-    <string name="history_remove">删除位置</string>
+    <string name="history_remove">删除记录</string>
     <string name="welcome_title">欢迎使用影梭</string>
     <string name="welcome_continue">同意并进入</string>
     <string name="map_location_unavailable">尚未取得当前位置，可先在地图上选点</string>

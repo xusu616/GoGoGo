@@ -29,11 +29,13 @@ object UiPreferences {
     const val ORIGINAL_COLOR = 0xFF008577.toInt()
     const val DEFAULT_SPRING_STIFFNESS = 150f
     const val DEFAULT_SPRING_DAMPING = 0.6f
+    const val ROUTE_PANEL_BLACK_BACKGROUND = "route_panel_black_background"
     fun prefs(context: Context) = context.getSharedPreferences("ui_settings", Context.MODE_PRIVATE)
     fun backEnabled(context: Context) = prefs(context).getBoolean("predictive_back", true)
     fun backStrength(context: Context) = prefs(context).getFloat("back_strength", 0.6f)
     fun springEnabled(context: Context) = prefs(context).getBoolean("spring_enabled", true)
     fun permanentCorners(context: Context) = prefs(context).getBoolean("permanent_corners", false)
+    fun routePanelBlackBackground(context: Context) = prefs(context).getBoolean(ROUTE_PANEL_BLACK_BACKGROUND, false)
     fun stiffness(context: Context) = prefs(context).getFloat("spring_stiffness", DEFAULT_SPRING_STIFFNESS)
     fun damping(context: Context) = prefs(context).getFloat("spring_damping", DEFAULT_SPRING_DAMPING)
     fun seed(context: Context) = prefs(context).getInt("theme_color", ORIGINAL_COLOR)

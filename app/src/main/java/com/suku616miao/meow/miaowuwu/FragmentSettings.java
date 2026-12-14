@@ -7,6 +7,7 @@ import androidx.preference.EditTextPreference;
 import androidx.preference.ListPreference;
 import androidx.preference.Preference;
 import androidx.preference.PreferenceFragmentCompat;
+import com.suku616miao.meow.miaowuwu.route.RouteOffsetPreferences;
 import com.suku616miao.meow.miaowuwu.ui.MaterialEditTextPreferenceDialogFragment;
 import com.suku616miao.meow.miaowuwu.ui.MaterialListPreferenceDialogFragment;
 import com.suku616miao.meow.miaowuwu.ui.ModifiedBuildAboutDialog;
@@ -53,6 +54,7 @@ public class FragmentSettings extends PreferenceFragmentCompat {
     public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
         // Load the preferences from an XML resource
         addPreferencesFromResource(R.xml.preferences_main);
+        RouteOffsetPreferences.addStrengthSlider(this);
         Preference modifiedAbout = findPreference("setting_modified_about");
         modifiedAbout.setOnPreferenceClickListener(preference -> {
             ModifiedBuildAboutDialog.show(requireContext());

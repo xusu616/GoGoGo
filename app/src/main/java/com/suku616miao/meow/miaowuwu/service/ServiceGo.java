@@ -10,6 +10,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.database.sqlite.SQLiteException;
 import android.location.Criteria;
 import android.location.Location;
 import android.location.LocationManager;
@@ -34,6 +35,9 @@ import com.suku616miao.meow.miaowuwu.MockProviderLifecycle;
 import com.suku616miao.meow.miaowuwu.R;
 import com.suku616miao.meow.miaowuwu.joystick.JoyStick;
 import com.suku616miao.meow.miaowuwu.route.RoutePath;
+import com.suku616miao.meow.miaowuwu.route.RouteHistoryDatabase;
+import com.suku616miao.meow.miaowuwu.route.RoutePathNoise;
+import com.suku616miao.meow.miaowuwu.route.RouteOffsetPreferences;
 import com.suku616miao.meow.miaowuwu.route.RoutePlayer;
 import com.suku616miao.meow.miaowuwu.route.RoutePoint;
 import com.suku616miao.meow.miaowuwu.route.RoutePlaybackSnapshot;
@@ -69,6 +73,7 @@ public class ServiceGo extends Service {
     private volatile RoutePlaybackSnapshot mRouteSnapshot =
             new RoutePlaybackSnapshot(ROUTE_NONE, DEFAULT_LAT, DEFAULT_LNG);
     private RoutePlayer mRoutePlayer;
+    private final RoutePathNoise mRoutePathNoise = new RoutePathNoise();
     private double mRouteSpeed;
     private long mLastRouteTick;
     private JoyStick mJoyStick;
@@ -494,8 +499,14 @@ public class ServiceGo extends Service {
         }
 
         public void startRoute(List<RoutePoint> points, double speed, double altitude, boolean repeat) {
+            startRoute(points, speed, altitude, repeat, null);
+        }
+
+        public void startRoute(List<RoutePoint> points, double speed, double altitude, boolean repeat, String name) {
             RoutePath path = new RoutePath(new ArrayList<>(points));
-            RoutePlayer player = new RoutePlayer(repeat ? path.closed() : path, speed, repeat);
+            RoutePath playbackPath = mRoutePathNoise.apply(repeat ? path.closed() : path,
+                    RouteOffsetPreferences.maximumMeters(ServiceGo.this));
+            RoutePlayer player = new RoutePlayer(playbackPath, speed, repeat);
             mLocHandler.post(() -> {
                 if (isStop) return;
                 mRoutePlayer = player;
@@ -508,6 +519,13 @@ public class ServiceGo extends Service {
                 mCurBea = (float) player.getBearingDegrees();
                 mLastRouteTick = SystemClock.elapsedRealtime();
                 mRouteState = ROUTE_PLAYING;
+                try (RouteHistoryDatabase history = new RouteHistoryDatabase(ServiceGo.this)) {
+                    // Store original vertices, never the generated noise or per-tick positions.
+                    history.record(path.getPoints(), speed, repeat, name);
+                } catch (SQLiteException error) {
+                    // A full/unavailable history database must not interrupt active playback.
+                    XLog.e("无法保存路线播放历史", error);
+                }
                 setJoyStickRoutePlaybackActive(true);
                 publishJoyStickPosition();
             });

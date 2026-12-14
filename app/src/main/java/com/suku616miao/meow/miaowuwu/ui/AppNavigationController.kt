@@ -6,6 +6,7 @@ import android.animation.ValueAnimator
 import android.content.res.ColorStateList
 import android.content.SharedPreferences
 import android.graphics.Color
+import android.graphics.Point
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.os.Build
@@ -33,6 +34,9 @@ import androidx.navigation.NavOptions
 import androidx.navigation.fragment.NavHostFragment
 import androidx.interpolator.view.animation.FastOutSlowInInterpolator
 import com.google.android.material.color.MaterialColors
+import com.baidu.mapapi.map.MapStatus
+import com.baidu.mapapi.map.MapStatusUpdateFactory
+import com.baidu.mapapi.map.MapView
 import com.google.android.material.navigation.NavigationView
 import com.google.android.material.shape.MaterialShapeDrawable
 import com.google.android.material.shape.ShapeAppearanceModel
@@ -52,7 +56,8 @@ class AppNavigationController(private val activity: MainActivity) {
     private val routeButton: View = activity.findViewById(R.id.route_button)
     private val positionButton: View = activity.findViewById(R.id.faBtnStart)
     private val panel: View = activity.findViewById(R.id.route_panel)
-    private val mapContent: View = activity.findViewById(R.id.map_content)
+    private val mapView: MapView = activity.findViewById(R.id.bdMapView)
+    private val routeCrosshair: View = activity.findViewById(R.id.route_crosshair)
     private val contentRoot = drawer.getChildAt(0) as ViewGroup
     private val density = activity.resources.displayMetrics.density
     private var drawerAnimation: SpringAnimation? = null
@@ -79,11 +84,12 @@ class AppNavigationController(private val activity: MainActivity) {
     private var pageCornerRadii = FloatArray(8)
     private var screenCornersAvailable = false
     private val preferences = UiPreferences.prefs(activity)
-    private val cornerPreferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+    private val uiPreferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == "permanent_corners" && !inMap && contentEntry == null) {
             readScreenCorners()
             applySettledCorners()
         }
+        if (key == UiPreferences.ROUTE_PANEL_BLACK_BACKGROUND || key == null) applyRoutePanelBackground()
     }
     private val viewSprings = mutableMapOf<Pair<View, DynamicAnimation.ViewProperty>, SpringAnimation>()
     private var drawerClosing = false
@@ -227,6 +233,9 @@ class AppNavigationController(private val activity: MainActivity) {
     private val panelLayout = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
         if (activity.isRouteEditorOpen && inMap) positionRouteButtons(true)
     }
+    private val mapViewportLayout = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+        if (!destroyed) updateRouteMapViewport(activity.isRouteEditorOpen)
+    }
     private val contentLayout = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
         scrim.setBounds(0, 0, contentRoot.width, contentRoot.height)
     }
@@ -235,7 +244,8 @@ class AppNavigationController(private val activity: MainActivity) {
         val radius = 28 * density
         // Clip the surface that actually moves, including its background and all Fragment children.
         roundMovingPage(container)
-        preferences.registerOnSharedPreferenceChangeListener(cornerPreferenceListener)
+        preferences.registerOnSharedPreferenceChangeListener(uiPreferenceListener)
+        applyRoutePanelBackground()
         sidebar.background = MaterialShapeDrawable(ShapeAppearanceModel.builder().setAllCornerSizes(radius).build()).apply {
             fillColor = ColorStateList.valueOf(MaterialColors.getColor(sidebar, com.google.android.material.R.attr.colorSurfaceContainerLow))
         }
@@ -249,6 +259,11 @@ class AppNavigationController(private val activity: MainActivity) {
         toolbar.setNavigationOnClickListener { if (inMap) toggleDrawer() else back.handleOnBackPressed() }
         drawer.addDrawerListener(drawerListener)
         panel.addOnLayoutChangeListener(panelLayout)
+        mapView.addOnLayoutChangeListener(mapViewportLayout)
+        // targetScreen is effective only after the native map has loaded.
+        mapView.map.setOnMapLoadedCallback {
+            if (!destroyed) updateRouteMapViewport(activity.isRouteEditorOpen)
+        }
         activity.supportFragmentManager.registerFragmentLifecycleCallbacks(fragmentColors, true)
         // This listener is called immediately with the restored destination, not only after new navigation.
         nav.addOnDestinationChangedListener(destinationListener)
@@ -585,11 +600,29 @@ class AppNavigationController(private val activity: MainActivity) {
         val routeOffset = if (open) panel.top - gap - routeButton.bottom else 0f
         val rotation = if (open) 180f * buttonRotationDirection else 0f
         animateButtonsTogether(ButtonTarget(positionOffset, routeOffset, rotation, panelOffset, open))
-        val parameters = mapContent.layoutParams as FrameLayout.LayoutParams
-        val bottomMargin = if (open) panel.height + (16 * density).toInt() else 0
-        if (parameters.bottomMargin != bottomMargin) {
-            parameters.bottomMargin = bottomMargin
-            mapContent.layoutParams = parameters
+        updateRouteMapViewport(open)
+    }
+
+    private fun applyRoutePanelBackground() {
+        panel.setBackgroundColor(if (UiPreferences.routePanelBlackBackground(activity)) Color.BLACK else Color.TRANSPARENT)
+    }
+
+    private fun updateRouteMapViewport(open: Boolean) {
+        // Keep the map behind the card's rounded corners. Move its focus instead of shrinking it.
+        val bottomInset = if (open) panel.height else 0
+        val visibleHeight = mapView.height - bottomInset
+        // Multi-window can leave no map area above the panel. Retain the camera until it is visible.
+        if (mapView.width <= 0 || visibleHeight <= 0) {
+            routeCrosshair.translationY = 0f
+            return
+        }
+        routeCrosshair.translationY = -bottomInset / 2f
+        val map = mapView.map
+        map.setViewPadding(0, 0, 0, bottomInset)
+        val focus = Point(mapView.width / 2, visibleHeight / 2)
+        val status = map.mapStatus
+        if (status.targetScreen != focus) {
+            map.setMapStatus(MapStatusUpdateFactory.newMapStatus(MapStatus.Builder(status).targetScreen(focus).build()))
         }
     }
 
@@ -687,9 +720,11 @@ class AppNavigationController(private val activity: MainActivity) {
         contentRoot.removeOnLayoutChangeListener(contentLayout)
         contentRoot.overlay.remove(scrim)
         panel.removeOnLayoutChangeListener(panelLayout)
+        mapView.removeOnLayoutChangeListener(mapViewportLayout)
+        mapView.map.setOnMapLoadedCallback(null)
         nav.removeOnDestinationChangedListener(destinationListener)
         activity.supportFragmentManager.unregisterFragmentLifecycleCallbacks(fragmentColors)
-        preferences.unregisterOnSharedPreferenceChangeListener(cornerPreferenceListener)
+        preferences.unregisterOnSharedPreferenceChangeListener(uiPreferenceListener)
         drawerAnimation?.cancel()
         drawerFade?.cancel()
         clearSidebarExit()

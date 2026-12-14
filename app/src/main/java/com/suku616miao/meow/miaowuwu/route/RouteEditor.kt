@@ -3,6 +3,7 @@ package com.suku616miao.meow.miaowuwu.route
 import android.app.Activity
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Point
 import android.text.InputType
 import android.view.View
 import android.widget.Button
@@ -17,6 +18,7 @@ import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import com.baidu.mapapi.map.BaiduMap
 import com.baidu.mapapi.map.MapStatus
+import com.baidu.mapapi.map.MapView
 import com.baidu.mapapi.map.MapStatusUpdateFactory
 import com.baidu.mapapi.map.Marker
 import com.baidu.mapapi.map.MarkerOptions
@@ -124,6 +126,8 @@ class RouteEditor(
     private var playbackPosition: LatLng? = null
     private var lastSnapshot: RoutePlaybackSnapshot? = null
     private var currentName: String? = null
+    val routeName: String?
+        get() = currentName
     private var playbackState = ServiceGo.ROUTE_NONE
     private var starting = false
     var isOpen = false
@@ -169,7 +173,7 @@ class RouteEditor(
         }
         allocation.setOnClickListener { showAllocation() }
         confirm.setOnClickListener {
-            draft.updateCandidate(map.mapStatus.target.toRoutePoint())
+            draft.updateCandidate(pointUnderCrosshair())
             if (!draft.confirmCandidate()) {
                 showMessage(R.string.route_duplicate)
             } else {
@@ -236,6 +240,18 @@ class RouteEditor(
     fun onMapMoveStarted() {
         draft.beginMapMove()
         draft.updateCandidate(map.mapStatus.target.toRoutePoint())
+    }
+
+    private fun pointUnderCrosshair(): RoutePoint {
+        val mapView = activity.findViewById<MapView>(R.id.bdMapView)
+        val mapOrigin = IntArray(2)
+        val crosshairOrigin = IntArray(2)
+        mapView.getLocationOnScreen(mapOrigin)
+        crosshair.getLocationOnScreen(crosshairOrigin)
+        val point = Point(crosshairOrigin[0] - mapOrigin[0] + crosshair.width / 2,
+            crosshairOrigin[1] - mapOrigin[1] + crosshair.height / 2)
+        // The visible reticle owns selection, even if the SDK camera focus has changed.
+        return map.projection.fromScreenLocation(point).toRoutePoint()
     }
 
     fun onMapMoving(mapStatus: MapStatus) { draft.updateCandidate(mapStatus.target.toRoutePoint()) }
@@ -308,7 +324,16 @@ class RouteEditor(
         val bounds = LatLngBounds.Builder()
         draft.points.forEach { bounds.include(LatLng(it.latitude, it.longitude)) }
         val padding = (48 * activity.resources.displayMetrics.density).toInt()
-        map.animateMapStatus(MapStatusUpdateFactory.newLatLngBounds(bounds.build(), padding, padding, padding, padding))
+        val mapContent = activity.findViewById<View>(R.id.map_content)
+        val visibleWidth = mapContent.width
+        val visibleHeight = mapContent.height - if (isOpen) panel.height else 0
+        // A small multi-window viewport can be entirely covered by the panel; retain the camera.
+        if (visibleWidth <= 0 || visibleHeight <= 0) return
+        // Keep the usual inset only on axes with room for it, matching the SDK's bounds fallback.
+        val boundsWidth = if (visibleWidth > 2 * padding) visibleWidth - 2 * padding else visibleWidth
+        val boundsHeight = if (visibleHeight > 2 * padding) visibleHeight - 2 * padding else visibleHeight
+        map.animateMapStatus(MapStatusUpdateFactory.newLatLngBounds(bounds.build(),
+            boundsWidth, boundsHeight))
     }
 
     private fun updatePolyline() {
@@ -489,6 +514,24 @@ class RouteEditor(
             .setItems(labels.toTypedArray()) { _, selected ->
                 loadNamedRoute(routeKeys[selected])
             }.show()
+    }
+
+    fun loadHistoryRoute(entry: RouteHistoryEntry) {
+        // History is recorded by the WGS-84 playback service; the map draft uses BD-09.
+        val mapPoints = entry.points.map { point ->
+            val converted = MapUtils.wgs2bd09(point.longitude, point.latitude)
+            RoutePoint(converted[1], converted[0])
+        }
+        MaterialAlertDialogBuilder(activity)
+            .setTitle(entry.name ?: activity.getString(R.string.history_route_default_name))
+            .setMessage(if (isLocked) activity.getString(R.string.route_replace_playing)
+                else activity.getString(R.string.route_summary, entry.points.size, RoutePath(entry.points).totalDistanceMeters))
+            .setPositiveButton(R.string.route_load) { _, _ ->
+                replaceDraft(mapPoints, entry.name, entry.speedMetersPerSecond, entry.repeat)
+                if (!isOpen) toggle()
+                showRouteOnMap()
+            }
+            .setNegativeButton(android.R.string.cancel, null).show()
     }
 
     private fun replaceDraft(points: List<RoutePoint>, name: String?, speedValue: Double, repeatValue: Boolean) {

@@ -1,0 +1,8 @@
+<resources>
+    <string name="history_route_default_name">未命名路线</string>
+    <string name="history_route_title">路线 · %1$s</string>
+    <string name="history_route_details">%1$d 个点 · %2$.2f km · %3$.2f m/s · %4$s</string>
+    <string name="history_route_repeat">循环</string>
+    <string name="history_route_once">单程</string>
+    <string name="history_clear_all_message">确定删除全部位置和路线播放历史？已保存的命名路线会保留。</string>
+</resources>

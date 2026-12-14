@@ -46,6 +46,15 @@ class UiSettingsFragment : PreferenceFragmentCompat() {
             100f, 1500f, 50f, "%.0f", R.string.ui_stiffness_summary)
         slider(motion, "spring_damping", R.string.ui_damping, UiPreferences.DEFAULT_SPRING_DAMPING,
             0.3f, 1.5f, 0.1f, "%.1f", R.string.ui_damping_summary)
+        val panels = PreferenceCategory(context).apply { setTitle(R.string.ui_panels); isIconSpaceReserved = false }
+        preferenceScreen.addPreference(panels)
+        panels.addPreference(MaterialSwitchPreference(context).apply {
+            key = UiPreferences.ROUTE_PANEL_BLACK_BACKGROUND
+            setTitle(R.string.ui_route_panel_black_background)
+            setSummary(R.string.ui_route_panel_black_background_summary)
+            setDefaultValue(false)
+            isIconSpaceReserved = false
+        })
         val colors = PreferenceCategory(context).apply { setTitle(R.string.ui_colors); isIconSpaceReserved = false }
         preferenceScreen.addPreference(colors)
         val colorRing = InlineColorRingPreference(context, checkNotNull(pendingColor),

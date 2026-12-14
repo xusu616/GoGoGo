@@ -172,6 +172,7 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
     private List<RoutePoint> mPendingRoute;
     private double mPendingRouteSpeed;
     private boolean mPendingRouteRepeat;
+    private String mPendingRouteName;
     private double[] mPendingPosition;
     private boolean mInitialized;
     private boolean mActivityResumed;
@@ -265,7 +266,7 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
                 mServiceBinder = (ServiceGo.ServiceGoBinder)service;
                 if (handleSimulationFailure()) return;
                 if (mPendingRoute != null) {
-                    mServiceBinder.startRoute(mPendingRoute, mPendingRouteSpeed, getConfiguredAltitude(), mPendingRouteRepeat);
+                    mServiceBinder.startRoute(mPendingRoute, mPendingRouteSpeed, getConfiguredAltitude(), mPendingRouteRepeat, mPendingRouteName);
                     mPendingRoute = null;
                 } else {
                     mRouteEditor.setPlaybackState(mServiceBinder.getRouteState());
@@ -316,6 +317,7 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
                 }
                 mPendingRouteSpeed = savedInstanceState.getDouble("pending_route_speed");
                 mPendingRouteRepeat = savedInstanceState.getBoolean("pending_route_repeat");
+                mPendingRouteName = savedInstanceState.getString("pending_route_name");
             }
             if (savedInstanceState.getBoolean("mock_running")) {
                 // Reconnect to the existing service; never resend its starting coordinate on rotation.
@@ -450,6 +452,7 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
             state.putDoubleArray("pending_route", pending);
             state.putDouble("pending_route_speed", mPendingRouteSpeed);
             state.putBoolean("pending_route_repeat", mPendingRouteRepeat);
+            state.putString("pending_route_name", mPendingRouteName);
         }
         super.onSaveInstanceState(state);
     }
@@ -460,6 +463,11 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
     public void selectHistoryLocation(String name, String lng, String lat) {
         mNavigation.navigate(R.id.map_destination);
         showLocation(name, lng, lat);
+    }
+
+    public void selectHistoryRoute(com.suku616miao.meow.miaowuwu.route.RouteHistoryEntry entry) {
+        mNavigation.navigate(R.id.map_destination);
+        mRouteEditor.loadHistoryRoute(entry);
     }
 
     @Override
@@ -1022,13 +1030,15 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
                         mPendingRoute = new ArrayList<>(points);
                         mPendingRouteSpeed = speed;
                         mPendingRouteRepeat = repeat;
+                        mPendingRouteName = mRouteEditor.getRouteName();
                     } else {
-                        mServiceBinder.startRoute(points, speed, getConfiguredAltitude(), repeat);
+                        mServiceBinder.startRoute(points, speed, getConfiguredAltitude(), repeat, mRouteEditor.getRouteName());
                     }
                 } else {
                     mPendingRoute = new ArrayList<>(points);
                     mPendingRouteSpeed = speed;
                     mPendingRouteRepeat = repeat;
+                    mPendingRouteName = mRouteEditor.getRouteName();
                     RoutePoint first = points.get(0);
                     if (!startMockService(first.getLongitude(), first.getLatitude(), getConfiguredAltitude())) {
                         mPendingRoute = null;

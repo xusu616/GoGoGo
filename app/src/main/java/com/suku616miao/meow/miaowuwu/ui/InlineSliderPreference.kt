@@ -1,6 +1,7 @@
 package com.suku616miao.meow.miaowuwu.ui
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.widget.TextView
 import androidx.preference.Preference
 import androidx.preference.PreferenceViewHolder
@@ -18,9 +19,11 @@ class InlineSliderPreference(
     private val maximum: Float,
     private val step: Float,
     private val format: String,
-    private val description: Int?
+    private val description: Int?,
+    private val storage: SharedPreferences = UiPreferences.prefs(context)
 ) : Preference(context) {
     init {
+        key = settingKey
         setTitle(title)
         layoutResource = R.layout.preference_inline_slider
         isSelectable = false
@@ -39,17 +42,17 @@ class InlineSliderPreference(
         slider.valueFrom = minimum
         slider.valueTo = maximum
         slider.stepSize = step
-        slider.value = UiPreferences.prefs(context).getFloat(settingKey, initial)
+        slider.value = storage.getFloat(settingKey, initial)
         slider.contentDescription = title
         valueLabel.text = String.format(Locale.ROOT, format, slider.value)
         slider.addOnChangeListener { _, value, fromUser ->
             valueLabel.text = String.format(Locale.ROOT, format, value)
-            if (fromUser) UiPreferences.prefs(context).edit().putFloat(settingKey, value).apply()
+            if (fromUser) storage.edit().putFloat(settingKey, value).apply()
         }
         slider.addOnSliderTouchListener(object : Slider.OnSliderTouchListener {
             override fun onStartTrackingTouch(slider: Slider) {}
             override fun onStopTrackingTouch(slider: Slider) {
-                UiPreferences.prefs(context).edit().putFloat(settingKey, slider.value).apply()
+                storage.edit().putFloat(settingKey, slider.value).apply()
             }
         })
         UiPreferences.applyViewColors(holder.itemView)

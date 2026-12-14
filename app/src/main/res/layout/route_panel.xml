@@ -1,8 +1,9 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/route_panel" android:layout_width="match_parent" android:layout_height="wrap_content" android:visibility="gone">
 <com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp"
-    app:cardCornerRadius="28dp" app:cardElevation="6dp" app:cardBackgroundColor="?attr/colorSurfaceContainer"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    app:shapeAppearanceOverlay="@style/ShapeAppearance.App.RoutePanel" app:cardElevation="0dp"
+    app:cardUseCompatPadding="false" app:cardPreventCornerOverlap="false" app:cardBackgroundColor="?attr/colorSurfaceContainer"
     app:strokeWidth="0dp">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="vertical" android:padding="16dp">
