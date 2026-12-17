@@ -24,7 +24,7 @@ object ModifiedBuildAboutDialog {
             "GitLab" to "https://gitlab.com/xusu616/GoGoGo"
         )
         for ((label, url) in repositories) {
-            message.append("\n\n$label\n")
+            message.append("\n\n📁$label\n")
             val start = message.length
             message.append(url)
             message.setSpan(object : ClickableSpan() {
