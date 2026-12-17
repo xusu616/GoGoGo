@@ -7,6 +7,7 @@ import android.content.res.ColorStateList
 import android.content.SharedPreferences
 import android.graphics.Color
 import android.graphics.Point
+import android.graphics.Rect
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.os.Build
@@ -43,6 +44,8 @@ import com.google.android.material.shape.ShapeAppearanceModel
 import com.suku616miao.meow.miaowuwu.MainActivity
 import com.suku616miao.meow.miaowuwu.R
 import kotlin.random.Random
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /** One Activity, persistent map underneath a Navigation host for settings/history. */
@@ -55,17 +58,28 @@ class AppNavigationController(private val activity: MainActivity) {
     private val toolbar: Toolbar = activity.findViewById(R.id.toolbar)
     private val routeButton: View = activity.findViewById(R.id.route_button)
     private val positionButton: View = activity.findViewById(R.id.faBtnStart)
-    private val panel: View = activity.findViewById(R.id.route_panel)
+    private val panel: RoutePanelView = activity.findViewById(R.id.route_panel)
     private val mapView: MapView = activity.findViewById(R.id.bdMapView)
     private val routeCrosshair: View = activity.findViewById(R.id.route_crosshair)
     private val contentRoot = drawer.getChildAt(0) as ViewGroup
     private val density = activity.resources.displayMetrics.density
+    private val sidebarRadius = 28 * density
     private var drawerAnimation: SpringAnimation? = null
     private var drawerFade: ValueAnimator? = null
     private var drawerTransition = 0
     private var scrimOpacity = 0f
     private val scrimColor = 0x99000000.toInt()
     private val scrim = ColorDrawable(scrimColor).apply { alpha = 0 }
+    private val sidebarEdge = SidebarSpringEdge()
+    private val sidebarHeaderBounds = Rect()
+    private var exitingSidebarHeader: SidebarSpringEdge.Header? = null
+    private val sidebarBackground = MaterialShapeDrawable(
+        ShapeAppearanceModel.builder().setAllCornerSizes(sidebarRadius).build()
+    ).apply {
+        fillColor = ColorStateList.valueOf(MaterialColors.getColor(sidebar, com.google.android.material.R.attr.colorSurfaceContainerLow))
+    }
+    private val drawerStartsOnLeft get() = drawer.layoutDirection != View.LAYOUT_DIRECTION_RTL
+    private val drawerOffscreenX get() = if (drawerStartsOnLeft) -sidebar.width.toFloat() else sidebar.width.toFloat()
     private var sidebarExit: MovingPageLayout? = null
     private var contentEntry: SpringAnimation? = null
     private var contentExit: MovingPageLayout? = null
@@ -79,7 +93,7 @@ class AppNavigationController(private val activity: MainActivity) {
     private var buttonTarget: ButtonTarget? = null
     private var buttonOpeningRequested = false
     private var buttonRotationDirection = 1f
-    private var panelFullyHidden = panel.visibility == View.GONE
+    private var mapControlsBottomInset = 0
     private var backStartPanelY = 0f
     private var pageCornerRadii = FloatArray(8)
     private var screenCornersAvailable = false
@@ -90,6 +104,12 @@ class AppNavigationController(private val activity: MainActivity) {
             applySettledCorners()
         }
         if (key == UiPreferences.ROUTE_PANEL_BLACK_BACKGROUND || key == null) applyRoutePanelBackground()
+        if (key == UiPreferences.FILL_ROUTE_PANEL_SPRING_OVERSHOOT || key == null) {
+            panel.fillSpringOvershoot = UiPreferences.fillRoutePanelSpringOvershoot(activity)
+        }
+        if (key == UiPreferences.KEEP_MAP_STILL_ON_ROUTE_PANEL || key == null) {
+            updateRouteMapViewport(activity.isRouteEditorOpen)
+        }
     }
     private val viewSprings = mutableMapOf<Pair<View, DynamicAnimation.ViewProperty>, SpringAnimation>()
     private var drawerClosing = false
@@ -154,7 +174,7 @@ class AppNavigationController(private val activity: MainActivity) {
             if (!UiPreferences.backEnabled(activity)) return
             val strength = UiPreferences.backStrength(activity)
             if (drawer.isDrawerOpen(GravityCompat.START)) {
-                sidebar.translationX = -sidebar.width * backEvent.progress * strength
+                sidebar.translationX = drawerOffscreenX * backEvent.progress * strength
                 setScrimOpacity(1f - backEvent.progress * strength)
             } else if (inMap && activity.isRouteEditorOpen) {
                 panel.translationY = backStartPanelY + 64 * density * strength * backEvent.progress
@@ -241,19 +261,17 @@ class AppNavigationController(private val activity: MainActivity) {
     }
 
     init {
-        val radius = 28 * density
         // Clip the surface that actually moves, including its background and all Fragment children.
         roundMovingPage(container)
         preferences.registerOnSharedPreferenceChangeListener(uiPreferenceListener)
         applyRoutePanelBackground()
-        sidebar.background = MaterialShapeDrawable(ShapeAppearanceModel.builder().setAllCornerSizes(radius).build()).apply {
-            fillColor = ColorStateList.valueOf(MaterialColors.getColor(sidebar, com.google.android.material.R.attr.colorSurfaceContainerLow))
-        }
+        sidebar.background = sidebarBackground
         sidebar.clipToOutline = true
         // DrawerLayout multiplies its built-in scrim by its own slide state. A controller-owned
         // overlay stays visible for the full fade even after the logical drawer closes.
         drawer.setScrimColor(Color.TRANSPARENT)
         contentRoot.overlay.add(scrim)
+        drawer.overlay.add(sidebarEdge)
         contentRoot.addOnLayoutChangeListener(contentLayout)
         scrim.setBounds(0, 0, contentRoot.width, contentRoot.height)
         toolbar.setNavigationOnClickListener { if (inMap) toggleDrawer() else back.handleOnBackPressed() }
@@ -305,11 +323,11 @@ class AppNavigationController(private val activity: MainActivity) {
             setScrimOpacity(1f)
             // Set the offscreen position before openDrawer can expose the fully laid-out drawer.
             // The pre-draw callback covers the first opening when width is not measured yet.
-            if (!alreadyOpen && UiPreferences.springEnabled(activity)) sidebar.translationX = exitingX ?: -sidebar.width.toFloat()
+            if (!alreadyOpen && UiPreferences.springEnabled(activity)) sidebar.translationX = exitingX ?: drawerOffscreenX
             drawer.openDrawer(sidebar, false)
             sidebar.doOnPreDraw {
                 if (!destroyed && transition == drawerTransition && !drawerClosing) {
-                    if (!alreadyOpen && exitingX == null && UiPreferences.springEnabled(activity)) sidebar.translationX = -sidebar.width.toFloat()
+                    if (!alreadyOpen && exitingX == null && UiPreferences.springEnabled(activity)) sidebar.translationX = drawerOffscreenX
                     animateDrawer(0f) {}
                 }
             }
@@ -332,13 +350,14 @@ class AppNavigationController(private val activity: MainActivity) {
         sidebar.translationX = 0f
         sidebar.alpha = 1f
         refreshBackEnabled()
-        animateDrawer(-sidebar.width.toFloat(), exitingSidebar) {}
+        animateDrawer(drawerOffscreenX, exitingSidebar) {}
         drawerFade = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 400
             addUpdateListener { animator ->
                 val remaining = 1f - (animator.animatedValue as Float)
                 setScrimOpacity(startOpacity * remaining)
                 exitingSidebar.alpha = startAlpha * remaining
+                if (sidebarEdge.alpha != 0) updateSidebarEdge(exitingSidebar)
             }
             addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
@@ -363,14 +382,22 @@ class AppNavigationController(private val activity: MainActivity) {
 
     private fun createSidebarExit(): MovingPageLayout {
         clearSidebarExit()
+        exitingSidebarHeader = readSidebarHeader()
         val bitmap = sidebar.drawToBitmap()
         return MovingPageLayout(activity).apply {
             addView(ImageView(activity).apply {
                 setImageBitmap(bitmap)
                 scaleType = ImageView.ScaleType.FIT_XY
             }, FrameLayout.LayoutParams(-1, -1))
-            // Sidebar design radius remains separate from the device-derived page corners.
-            setCornerRadii(FloatArray(8) { 28 * density })
+            // Match the live drawer's square screen-side edge and elevated outer outline.
+            val leftRadius = if (drawerStartsOnLeft) 0f else sidebarRadius
+            val rightRadius = if (drawerStartsOnLeft) sidebarRadius else 0f
+            setCornerRadii(floatArrayOf(leftRadius, leftRadius, rightRadius, rightRadius,
+                rightRadius, rightRadius, leftRadius, leftRadius))
+            background = MaterialShapeDrawable(sidebarBackground.shapeAppearanceModel).apply {
+                fillColor = ColorStateList.valueOf(sidebarBackground.resolvedTintColor)
+            }
+            elevation = sidebar.elevation
             measure(View.MeasureSpec.makeMeasureSpec(sidebar.width, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(sidebar.height, View.MeasureSpec.EXACTLY))
             layout(sidebar.left, sidebar.top, sidebar.right, sidebar.bottom)
@@ -387,6 +414,7 @@ class AppNavigationController(private val activity: MainActivity) {
             it.removeAllViews()
         }
         sidebarExit = null
+        exitingSidebarHeader = null
     }
 
     private fun roundMovingPage(page: MovingPageLayout) {
@@ -495,12 +523,48 @@ class AppNavigationController(private val activity: MainActivity) {
             finished()
             return
         }
+        val fillEdge = UiPreferences.fillDrawerSpringOvershoot(activity)
+        if (fillEdge) updateSidebarEdge(targetView)
         drawerAnimation = SpringAnimation(targetView, DynamicAnimation.TRANSLATION_X, target).apply {
             spring.stiffness = UiPreferences.stiffness(activity)
             spring.dampingRatio = UiPreferences.damping(activity)
-            addEndListener { _, cancelled, _, _ -> if (!cancelled && !destroyed) finished() }
+            if (fillEdge) addUpdateListener { _, _, _ -> updateSidebarEdge(targetView) }
+            addEndListener { _, cancelled, _, _ ->
+                sidebarEdge.alpha = 0
+                if (!cancelled && !destroyed) finished()
+            }
             start()
         }
+    }
+
+    private fun updateSidebarEdge(targetView: View) {
+        val startsOnLeft = drawerStartsOnLeft
+        val translation = targetView.translationX
+        val overshoot = if (startsOnLeft) translation else -translation
+        if (overshoot <= 0f) {
+            sidebarEdge.alpha = 0
+            return
+        }
+        // Cover the shadow on the joined edge. The other edges keep the drawer's native shadow.
+        val left = if (startsOnLeft) 0 else
+            floor(targetView.right + translation).toInt()
+        val right = if (startsOnLeft)
+            ceil(targetView.left + translation).toInt()
+            else drawer.width
+        val header = if (targetView === sidebar) readSidebarHeader() else exitingSidebarHeader
+        sidebarEdge.setColors(sidebarBackground.resolvedTintColor, header)
+        sidebarEdge.alpha = (255 * targetView.alpha).roundToInt()
+        sidebarEdge.setBounds(left, targetView.top, right, targetView.bottom)
+    }
+
+    private fun readSidebarHeader(): SidebarSpringEdge.Header? {
+        if (sidebar.headerCount == 0) return null
+        val header = sidebar.getHeaderView(0)
+        val background = header.background as? ColorDrawable ?: return null
+        if (!header.isAttachedToWindow || !header.getLocalVisibleRect(sidebarHeaderBounds)) return null
+        sidebar.offsetDescendantRectToMyCoords(header, sidebarHeaderBounds)
+        return SidebarSpringEdge.Header(sidebar.top + sidebarHeaderBounds.top,
+            sidebar.top + sidebarHeaderBounds.bottom, background.color)
     }
 
     private fun cancelContentEntry() {
@@ -574,14 +638,22 @@ class AppNavigationController(private val activity: MainActivity) {
     fun animateRouteButtons(open: Boolean) {
         if (open != buttonOpeningRequested) {
             buttonOpeningRequested = open
-            if (open) buttonRotationDirection = if (Random.nextBoolean()) 1f else -1f
+            // Cancel the old transition before waiting for the next layout. A closing spring
+            // can otherwise finish during that wait and hide a panel that was just reopened.
+            buttonAnimation?.cancel()
+            buttonAnimation = null
+            buttonTarget = null
+            if (open) {
+                buttonRotationDirection = if (Random.nextBoolean()) 1f else -1f
+                if (panel.visibility == View.GONE) panel.visibility = View.INVISIBLE
+            }
         }
         refreshBackEnabled()
         if (!open) {
             positionRouteButtons(false)
             return
         }
-        // setVisibility(VISIBLE) only requests layout. Use the measured panel top after that layout.
+        // Let a newly opened panel take part in layout before drawing its first frame.
         panel.doOnPreDraw {
             if (!destroyed && activity.isRouteEditorOpen) positionRouteButtons(true)
         }
@@ -589,17 +661,16 @@ class AppNavigationController(private val activity: MainActivity) {
 
     private fun positionRouteButtons(open: Boolean) {
         val panelOffset = if (open) 0f else panel.height + 16 * density
-        if (open && panelFullyHidden) {
-            panelFullyHidden = false
+        if (open && panel.visibility != View.VISIBLE) {
             panel.translationY = panel.height + 16 * density
-        } else if (!open && panelFullyHidden) {
-            panel.visibility = View.GONE
+            panel.visibility = View.VISIBLE
         }
         val gap = 12 * density
         val positionOffset = if (open) panel.top - gap - positionButton.bottom else 0f
         val routeOffset = if (open) panel.top - gap - routeButton.bottom else 0f
         val rotation = if (open) 180f * buttonRotationDirection else 0f
-        animateButtonsTogether(ButtonTarget(positionOffset, routeOffset, rotation, panelOffset, open))
+        animateButtonsTogether(ButtonTarget(positionOffset, routeOffset, rotation, panelOffset, open),
+            animate = !panel.isResizing)
         updateRouteMapViewport(open)
     }
 
@@ -608,7 +679,6 @@ class AppNavigationController(private val activity: MainActivity) {
     }
 
     private fun updateRouteMapViewport(open: Boolean) {
-        // Keep the map behind the card's rounded corners. Move its focus instead of shrinking it.
         val bottomInset = if (open) panel.height else 0
         val visibleHeight = mapView.height - bottomInset
         // Multi-window can leave no map area above the panel. Retain the camera until it is visible.
@@ -617,8 +687,19 @@ class AppNavigationController(private val activity: MainActivity) {
             return
         }
         routeCrosshair.translationY = -bottomInset / 2f
+        if (UiPreferences.keepMapStillOnRoutePanel(activity)) {
+            // MapView padding in this SDK lays out the logo and scale. BaiduMap.setViewPadding
+            // also moves the camera focus, so avoid it during panel transitions in this mode.
+            if (mapControlsBottomInset != bottomInset) {
+                mapView.setPadding(0, 0, 0, bottomInset)
+                mapControlsBottomInset = bottomInset
+                mapView.requestLayout()
+            }
+            return
+        }
         val map = mapView.map
         map.setViewPadding(0, 0, 0, bottomInset)
+        mapControlsBottomInset = bottomInset
         val focus = Point(mapView.width / 2, visibleHeight / 2)
         val status = map.mapStatus
         if (status.targetScreen != focus) {
@@ -629,7 +710,7 @@ class AppNavigationController(private val activity: MainActivity) {
     private data class ButtonTarget(val positionOffset: Float, val routeOffset: Float,
         val rotation: Float, val panelOffset: Float, val open: Boolean)
 
-    private fun animateButtonsTogether(target: ButtonTarget) {
+    private fun animateButtonsTogether(target: ButtonTarget, animate: Boolean) {
         // Layout callbacks often repeat the same measurements. Keep the active timeline intact.
         if (buttonTarget == target) return
         buttonTarget = target
@@ -651,15 +732,15 @@ class AppNavigationController(private val activity: MainActivity) {
         }
 
         fun finish() {
+            if (buttonOpeningRequested != target.open) return
             applyProgress(1f)
             if (!target.open) {
-                panelFullyHidden = true
                 panel.visibility = View.GONE
                 panel.translationY = 0f
             }
         }
 
-        if (!UiPreferences.springEnabled(activity)) {
+        if (!animate || !UiPreferences.springEnabled(activity)) {
             finish()
             return
         }
@@ -719,6 +800,7 @@ class AppNavigationController(private val activity: MainActivity) {
         drawer.removeDrawerListener(drawerListener)
         contentRoot.removeOnLayoutChangeListener(contentLayout)
         contentRoot.overlay.remove(scrim)
+        drawer.overlay.remove(sidebarEdge)
         panel.removeOnLayoutChangeListener(panelLayout)
         mapView.removeOnLayoutChangeListener(mapViewportLayout)
         mapView.map.setOnMapLoadedCallback(null)

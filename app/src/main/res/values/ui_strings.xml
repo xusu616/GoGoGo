@@ -7,12 +7,16 @@
     <string name="ui_predictive_summary">跟随返回手势预览，取消后弹回</string>
     <string name="ui_back_strength">返回动效强度</string>
     <string name="ui_spring">弹簧动画</string>
+    <string name="ui_fill_drawer_spring_overshoot">允许在屏幕外补齐弹跳的侧边栏组件</string>
+    <string name="ui_fill_route_panel_spring_overshoot">允许在屏幕外补齐弹跳的下拉栏组件</string>
     <string name="ui_stiffness">弹簧刚度</string>
     <string name="ui_stiffness_summary">越大回弹越快，越小越柔和</string>
     <string name="ui_damping">弹簧阻尼</string>
     <string name="ui_damping_summary">越小越有弹性，1 为无振荡回弹</string>
     <string name="ui_colors">主题颜色</string>
     <string name="ui_panels">面板外观</string>
+    <string name="ui_keep_map_still_on_route_panel">底栏开合时保持地图位置</string>
+    <string name="ui_keep_map_still_on_route_panel_summary">展开或收起路线底栏时，地图保持原位</string>
     <string name="ui_route_panel_black_background">路线底边栏黑色背景</string>
     <string name="ui_route_panel_black_background_summary">开启后，在路线卡片圆角后显示黑色背景；关闭时自然透出地图</string>
     <string name="ui_presets">预设颜色</string>
@@ -28,7 +32,7 @@
     <string name="route_invalid_pace">请输入有效配速，例如 5:06。</string>
     <string name="route_repeat">循环播放</string>
     <string name="route_repeat_hint">按当前速度从终点走回起点，再继续下一圈。</string>
-    <string name="route_estimate">%1$.2f km · %2$s · 配速 %3$s/km</string>
+    <string name="route_estimate">一次将耗时 %1$s</string>
     <string name="route_allocation">分段计算</string>
     <string name="route_leg">第 %1$d 段：%2$.0f m · %3$s</string>
     <string name="route_return_leg">返程：%1$.0f m · %2$s</string>

@@ -82,13 +82,18 @@
             </ListView>
         </LinearLayout>
 
-        <include
-            android:id="@+id/route_panel"
-            layout="@layout/route_panel"
+        <FrameLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_gravity="bottom"
-            android:visibility="gone" />
+            android:layout_height="match_parent"
+            android:clipChildren="false">
+            <include
+                android:id="@+id/route_panel"
+                layout="@layout/route_panel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom"
+                android:visibility="gone" />
+        </FrameLayout>
 
         <FrameLayout android:id="@+id/nav_viewport"
             android:layout_width="match_parent" android:layout_height="match_parent"

@@ -42,12 +42,31 @@ class UiSettingsFragment : PreferenceFragmentCompat() {
             setDefaultValue(true)
             isIconSpaceReserved = false
         })
+        val springEdgeOptions = listOf(
+            UiPreferences.FILL_DRAWER_SPRING_OVERSHOOT to R.string.ui_fill_drawer_spring_overshoot,
+            UiPreferences.FILL_ROUTE_PANEL_SPRING_OVERSHOOT to R.string.ui_fill_route_panel_spring_overshoot
+        )
+        for ((optionKey, title) in springEdgeOptions) {
+            motion.addPreference(MaterialSwitchPreference(context).apply {
+                key = optionKey
+                setTitle(title)
+                setDefaultValue(UiPreferences.DEFAULT_FILL_SPRING_OVERSHOOT)
+                isIconSpaceReserved = false
+            })
+        }
         slider(motion, "spring_stiffness", R.string.ui_stiffness, UiPreferences.DEFAULT_SPRING_STIFFNESS,
             100f, 1500f, 50f, "%.0f", R.string.ui_stiffness_summary)
         slider(motion, "spring_damping", R.string.ui_damping, UiPreferences.DEFAULT_SPRING_DAMPING,
             0.3f, 1.5f, 0.1f, "%.1f", R.string.ui_damping_summary)
         val panels = PreferenceCategory(context).apply { setTitle(R.string.ui_panels); isIconSpaceReserved = false }
         preferenceScreen.addPreference(panels)
+        panels.addPreference(MaterialSwitchPreference(context).apply {
+            key = UiPreferences.KEEP_MAP_STILL_ON_ROUTE_PANEL
+            setTitle(R.string.ui_keep_map_still_on_route_panel)
+            setSummary(R.string.ui_keep_map_still_on_route_panel_summary)
+            setDefaultValue(UiPreferences.DEFAULT_KEEP_MAP_STILL_ON_ROUTE_PANEL)
+            isIconSpaceReserved = false
+        })
         panels.addPreference(MaterialSwitchPreference(context).apply {
             key = UiPreferences.ROUTE_PANEL_BLACK_BACKGROUND
             setTitle(R.string.ui_route_panel_black_background)

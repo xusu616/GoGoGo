@@ -29,13 +29,24 @@ object UiPreferences {
     const val ORIGINAL_COLOR = 0xFF008577.toInt()
     const val DEFAULT_SPRING_STIFFNESS = 150f
     const val DEFAULT_SPRING_DAMPING = 0.6f
+    const val FILL_DRAWER_SPRING_OVERSHOOT = "fill_drawer_spring_overshoot"
+    const val FILL_ROUTE_PANEL_SPRING_OVERSHOOT = "fill_route_panel_spring_overshoot"
+    const val DEFAULT_FILL_SPRING_OVERSHOOT = true
     const val ROUTE_PANEL_BLACK_BACKGROUND = "route_panel_black_background"
+    const val KEEP_MAP_STILL_ON_ROUTE_PANEL = "keep_map_still_on_route_panel"
+    const val DEFAULT_KEEP_MAP_STILL_ON_ROUTE_PANEL = false
     fun prefs(context: Context) = context.getSharedPreferences("ui_settings", Context.MODE_PRIVATE)
     fun backEnabled(context: Context) = prefs(context).getBoolean("predictive_back", true)
     fun backStrength(context: Context) = prefs(context).getFloat("back_strength", 0.6f)
     fun springEnabled(context: Context) = prefs(context).getBoolean("spring_enabled", true)
+    fun fillDrawerSpringOvershoot(context: Context) = prefs(context).getBoolean(
+        FILL_DRAWER_SPRING_OVERSHOOT, DEFAULT_FILL_SPRING_OVERSHOOT)
+    fun fillRoutePanelSpringOvershoot(context: Context) = prefs(context).getBoolean(
+        FILL_ROUTE_PANEL_SPRING_OVERSHOOT, DEFAULT_FILL_SPRING_OVERSHOOT)
     fun permanentCorners(context: Context) = prefs(context).getBoolean("permanent_corners", false)
     fun routePanelBlackBackground(context: Context) = prefs(context).getBoolean(ROUTE_PANEL_BLACK_BACKGROUND, false)
+    fun keepMapStillOnRoutePanel(context: Context) = prefs(context).getBoolean(
+        KEEP_MAP_STILL_ON_ROUTE_PANEL, DEFAULT_KEEP_MAP_STILL_ON_ROUTE_PANEL)
     fun stiffness(context: Context) = prefs(context).getFloat("spring_stiffness", DEFAULT_SPRING_STIFFNESS)
     fun damping(context: Context) = prefs(context).getFloat("spring_damping", DEFAULT_SPRING_DAMPING)
     fun seed(context: Context) = prefs(context).getInt("theme_color", ORIGINAL_COLOR)

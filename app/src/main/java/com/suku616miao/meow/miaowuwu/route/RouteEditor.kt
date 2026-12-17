@@ -31,6 +31,7 @@ import com.baidu.mapapi.model.LatLng
 import com.baidu.mapapi.model.LatLngBounds
 import com.suku616miao.meow.miaowuwu.R
 import com.suku616miao.meow.miaowuwu.service.ServiceGo
+import com.suku616miao.meow.miaowuwu.ui.UiPreferences
 import com.suku616miao.meow.miaowuwu.utils.MapUtils
 import org.json.JSONArray
 import org.json.JSONException
@@ -227,8 +228,6 @@ class RouteEditor(
 
     fun toggle() {
         isOpen = !isOpen
-        // Navigation owns the closing animation and hides the panel only after it slides away.
-        if (isOpen) panel.visibility = View.VISIBLE
         crosshair.visibility = if (isOpen) View.VISIBLE else View.GONE
         updateRouteVisibility()
         updatePlaybackDot()
@@ -245,16 +244,19 @@ class RouteEditor(
         draft.updateCandidate(map.mapStatus.target.toRoutePoint())
     }
 
-    private fun pointUnderCrosshair(): RoutePoint {
+    private fun crosshairCenter(): Point {
         val mapView = activity.findViewById<MapView>(R.id.bdMapView)
         val mapOrigin = IntArray(2)
         val crosshairOrigin = IntArray(2)
         mapView.getLocationOnScreen(mapOrigin)
         crosshair.getLocationOnScreen(crosshairOrigin)
-        val point = Point(crosshairOrigin[0] - mapOrigin[0] + crosshair.width / 2,
+        return Point(crosshairOrigin[0] - mapOrigin[0] + crosshair.width / 2,
             crosshairOrigin[1] - mapOrigin[1] + crosshair.height / 2)
+    }
+
+    private fun pointUnderCrosshair(): RoutePoint {
         // The visible reticle owns selection, even if the SDK camera focus has changed.
-        return map.projection.fromScreenLocation(point).toRoutePoint()
+        return map.projection.fromScreenLocation(crosshairCenter()).toRoutePoint()
     }
 
     fun onMapMoving(mapStatus: MapStatus) { draft.updateCandidate(mapStatus.target.toRoutePoint()) }
@@ -267,7 +269,12 @@ class RouteEditor(
     fun selectCandidate(point: LatLng) {
         if (!isSelectingPoints) return
         onMapMoveStarted()
-        map.animateMapStatus(MapStatusUpdateFactory.newLatLng(point))
+        // A deliberate map tap can move the camera to put the chosen point under the reticle.
+        val update = if (UiPreferences.keepMapStillOnRoutePanel(activity)) {
+            MapStatusUpdateFactory.newMapStatus(MapStatus.Builder(map.mapStatus)
+                .target(point).targetScreen(crosshairCenter()).build())
+        } else MapStatusUpdateFactory.newLatLng(point)
+        map.animateMapStatus(update)
     }
 
     fun setPlaybackState(state: Int) {
@@ -329,14 +336,21 @@ class RouteEditor(
         val padding = (48 * activity.resources.displayMetrics.density).toInt()
         val mapContent = activity.findViewById<View>(R.id.map_content)
         val visibleWidth = mapContent.width
-        val visibleHeight = mapContent.height - if (isOpen) panel.height else 0
+        val bottomInset = if (isOpen) panel.height else 0
+        val visibleHeight = mapContent.height - bottomInset
         // A small multi-window viewport can be entirely covered by the panel; retain the camera.
         if (visibleWidth <= 0 || visibleHeight <= 0) return
         // Keep the usual inset only on axes with room for it, matching the SDK's bounds fallback.
-        val boundsWidth = if (visibleWidth > 2 * padding) visibleWidth - 2 * padding else visibleWidth
-        val boundsHeight = if (visibleHeight > 2 * padding) visibleHeight - 2 * padding else visibleHeight
-        map.animateMapStatus(MapStatusUpdateFactory.newLatLngBounds(bounds.build(),
-            boundsWidth, boundsHeight))
+        val sidePadding = if (visibleWidth > 2 * padding) padding else 0
+        val verticalPadding = if (visibleHeight > 2 * padding) padding else 0
+        val update = if (bottomInset > 0 && UiPreferences.keepMapStillOnRoutePanel(activity)) {
+            MapStatusUpdateFactory.newLatLngBounds(bounds.build(), sidePadding, verticalPadding,
+                sidePadding, verticalPadding + bottomInset)
+        } else {
+            MapStatusUpdateFactory.newLatLngBounds(bounds.build(), visibleWidth - 2 * sidePadding,
+                visibleHeight - 2 * verticalPadding)
+        }
+        map.animateMapStatus(update)
     }
 
     private fun updatePolyline() {
@@ -483,8 +497,7 @@ class RouteEditor(
             return
         }
         val path = if (repeat.isChecked) RoutePath(points).closed() else RoutePath(points)
-        estimate.text = activity.getString(R.string.route_estimate, path.totalDistanceMeters / 1000,
-            RoutePace.duration(path.totalDistanceMeters, value), RoutePace.paceFromSpeed(value))
+        estimate.text = activity.getString(R.string.route_estimate, RoutePace.duration(path.totalDistanceMeters, value))
     }
 
     private fun showAllocation() {

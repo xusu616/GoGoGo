@@ -18,6 +18,7 @@
     <string name="route_resume">继续</string>
     <string name="route_stop">停止</string>
     <string name="route_select_hint">移动准星到目标，点击确认</string>
+    <string name="route_panel_resize">调整路线栏高度</string>
     <string name="route_summary">%1$d 个点 · %2$.0f 米</string>
     <string name="route_status_text">%1$s\n%2$s</string>
     <string name="route_default_speed" translatable="false">1.2</string>
