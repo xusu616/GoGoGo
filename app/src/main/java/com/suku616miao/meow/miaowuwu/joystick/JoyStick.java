@@ -6,10 +6,12 @@ import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.graphics.PixelFormat;
+import android.os.SystemClock;
 import android.text.TextUtils;
 import android.util.AttributeSet;
 import com.suku616miao.meow.miaowuwu.logging.AppLogger;
 import android.view.Gravity;
+import android.view.ContextThemeWrapper;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
@@ -23,6 +25,9 @@ import android.widget.TextView;
 import android.widget.SearchView;
 
 import androidx.preference.PreferenceManager;
+import androidx.appcompat.app.AlertDialog;
+import androidx.annotation.StringRes;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import com.baidu.mapapi.map.BaiduMap;
 import com.baidu.mapapi.map.MapPoi;
@@ -68,12 +73,18 @@ public class JoyStick extends View {
     private boolean isBike;
     private ImageButton btnBike;
     private JoyStickClickListener mListener;
+    private Runnable mToggleSimulationListener;
+    private Runnable mStopSimulationListener;
+    private ImageButton mPlaybackButton;
+    private AlertDialog mStopDialog;
+    private long mConfirmStopUntil;
 
     // 移动
     private View mJoystickLayout;
     private GoUtils.TimeCount mTimer;
     private boolean isMove;
-    private boolean mRoutePlaybackActive;
+    private boolean mMovementLocked;
+    private boolean mSimulationPaused;
     private double mSpeed = 1.2;        /* 默认的速度，单位 m/s */
     private double mAltitude = 55.0;
     private double mAngle = 0;
@@ -174,20 +185,37 @@ public class JoyStick extends View {
     }
 
     public void setRoutePlaybackActive(boolean active) {
-        mRoutePlaybackActive = active;
-        if (active) {
+        setSimulationControls(active, false);
+    }
+
+    public void setSimulationControls(boolean movementLocked, boolean paused) {
+        if (mSimulationPaused != paused) {
+            mSimulationPaused = paused;
+            mPlaybackButton.setImageResource(paused ? R.drawable.ic_play_simulation : R.drawable.ic_pause_simulation);
+            mPlaybackButton.setContentDescription(getResources().getString(paused ? R.string.joystick_resume : R.string.joystick_pause));
+            mPlaybackButton.animate().cancel();
+            mPlaybackButton.setRotation(180f);
+            mPlaybackButton.animate().rotation(0f).setDuration(180).start();
+        }
+        if (mMovementLocked == movementLocked) return;
+        mMovementLocked = movementLocked;
+        RockerView rocker = mJoystickLayout.findViewById(R.id.joystick_rocker);
+        ButtonView directions = mJoystickLayout.findViewById(R.id.joystick_button);
+        if (movementLocked) {
             mTimer.cancel();
             isMove = false;
+            rocker.resetDirection();
+            directions.clearDirectionSelection();
         }
-        btnWalk.setEnabled(!active);
-        btnRun.setEnabled(!active);
-        btnBike.setEnabled(!active);
-        mJoystickLayout.findViewById(R.id.joystick_position).setEnabled(!active);
-        mJoystickLayout.findViewById(R.id.joystick_history).setEnabled(!active);
-        mJoystickLayout.findViewById(R.id.joystick_rocker).setEnabled(!active);
-        mJoystickLayout.findViewById(R.id.joystick_button).setEnabled(!active);
-        mMapLayout.findViewById(R.id.btnGo).setEnabled(!active);
-        mRecordListView.setEnabled(!active);
+        btnWalk.setEnabled(!movementLocked);
+        btnRun.setEnabled(!movementLocked);
+        btnBike.setEnabled(!movementLocked);
+        mJoystickLayout.findViewById(R.id.joystick_position).setEnabled(!movementLocked);
+        mJoystickLayout.findViewById(R.id.joystick_history).setEnabled(!movementLocked);
+        rocker.setEnabled(!movementLocked);
+        directions.setControlsEnabled(!movementLocked);
+        mMapLayout.findViewById(R.id.btnGo).setEnabled(!movementLocked);
+        mRecordListView.setEnabled(!movementLocked);
     }
 
     public void show() {
@@ -230,6 +258,8 @@ public class JoyStick extends View {
     }
 
     public void hide() {
+        mConfirmStopUntil = 0;
+        if (mStopDialog != null) mStopDialog.dismiss();
         if (mMapLayout.getParent() != null) {
             mWindowManager.removeViewImmediate(mMapLayout);
         }
@@ -244,6 +274,8 @@ public class JoyStick extends View {
     }
 
     public void destroy() {
+        mPlaybackButton.animate().cancel();
+        if (mStopDialog != null) mStopDialog.dismiss();
         mTimer.cancel();
         isMove = false;
         if (mMapLayout.getParent() != null) {
@@ -265,6 +297,42 @@ public class JoyStick extends View {
 
     public void setListener(JoyStickClickListener mListener) {
         this.mListener = mListener;
+    }
+
+    public void setSimulationControlListeners(Runnable toggle, Runnable stop) {
+        mToggleSimulationListener = toggle;
+        mStopSimulationListener = stop;
+    }
+
+    private void showOverlayHint(@StringRes int message) {
+        if (!sharedPreferences.getBoolean("setting_hide_overlay_toast_hints", false)) {
+            GoUtils.DisplayToast(mContext, getResources().getString(message));
+        }
+    }
+
+    private void confirmStopSimulation() {
+        if (mStopDialog != null) return;
+        long now = SystemClock.uptimeMillis();
+        if (now < mConfirmStopUntil) {
+            mConfirmStopUntil = 0;
+            mStopSimulationListener.run();
+            return;
+        }
+        Context themed = new ContextThemeWrapper(mContext, R.style.AppTheme);
+        AlertDialog dialog = new MaterialAlertDialogBuilder(themed)
+                .setTitle(R.string.joystick_stop_confirmation)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.joystick_stop, (ignored, which) -> mStopSimulationListener.run())
+                .create();
+        dialog.getWindow().setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY);
+        dialog.setOnDismissListener(ignored -> mStopDialog = null);
+        try {
+            dialog.show();
+            mStopDialog = dialog;
+        } catch (WindowManager.BadTokenException | SecurityException rejected) {
+            mConfirmStopUntil = now + 3000;
+            GoUtils.DisplayToast(mContext, getResources().getString(R.string.joystick_stop_long_press_again));
+        }
     }
 
     private void initWindowManager() {
@@ -311,6 +379,19 @@ public class JoyStick extends View {
 
         /* 整个摇杆拖动事件处理 */
         mJoystickLayout.setOnTouchListener(new JoyStickOnTouchListener());
+
+        mPlaybackButton = mJoystickLayout.findViewById(R.id.joystick_play_pause);
+        mPlaybackButton.setOnClickListener(v -> {
+            mConfirmStopUntil = 0;
+            if (mToggleSimulationListener != null) {
+                mToggleSimulationListener.run();
+                showOverlayHint(R.string.joystick_play_pause_hint);
+            }
+        });
+        mPlaybackButton.setOnLongClickListener(v -> {
+            if (mStopSimulationListener != null) confirmStopSimulation();
+            return true;
+        });
 
         /* 位置按钮点击事件处理 */
         ImageButton btnPosition = mJoystickLayout.findViewById(R.id.joystick_position);
@@ -405,7 +486,7 @@ public class JoyStick extends View {
     }
 
     private void processDirection(boolean auto, double angle, double r) {
-        if (mRoutePlaybackActive) {
+        if (mMovementLocked) {
             return;
         }
         if (r <= 0) {
@@ -586,7 +667,7 @@ public class JoyStick extends View {
 
                     resetBaiduMap();
 
-                    GoUtils.DisplayToast(mContext, getResources().getString(R.string.app_location_ok));
+                    showOverlayHint(R.string.app_location_ok);
                 }
             }
         });
@@ -778,7 +859,7 @@ public class JoyStick extends View {
             String bdLatitude = bdLatLngStr[1].substring(bdLatLngStr[1].indexOf(':') + 1);
             mCurMapLngLat = new LatLng(Double.parseDouble(bdLatitude), Double.parseDouble(bdLongitude));
 
-            GoUtils.DisplayToast(mContext, getResources().getString(R.string.app_location_ok));
+            showOverlayHint(R.string.app_location_ok);
         });
 
         fetchAllRecord();

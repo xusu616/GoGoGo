@@ -30,6 +30,24 @@ public class ButtonView extends LinearLayout {
     private ImageButton btnWestSouth;
     private final Context mContext;
 
+    void setControlsEnabled(boolean enabled) {
+        setEnabled(enabled);
+        btnCenter.setEnabled(enabled);
+        for (ImageButton direction : directionButtons()) direction.setEnabled(enabled);
+    }
+
+    void clearDirectionSelection() {
+        isNorth = isSouth = isWest = isEast = false;
+        isEastNorth = isEastSouth = isWestNorth = isWestSouth = false;
+        int color = getResources().getColor(R.color.black, mContext.getTheme());
+        for (ImageButton direction : directionButtons()) direction.setColorFilter(color);
+    }
+
+    private ImageButton[] directionButtons() {
+        return new ImageButton[]{btnNorth, btnSouth, btnWest, btnEast,
+                btnEastNorth, btnEastSouth, btnWestNorth, btnWestSouth};
+    }
+
     public ButtonView(Context context, AttributeSet attrs, int defStyleAttr) {
         super(context, attrs, defStyleAttr);
         mContext = context;

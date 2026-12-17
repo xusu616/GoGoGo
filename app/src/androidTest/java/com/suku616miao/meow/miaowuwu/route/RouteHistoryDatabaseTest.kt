@@ -2,9 +2,13 @@ package com.suku616miao.meow.miaowuwu.route
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.SharedPreferences
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
 class RouteHistoryDatabaseTest {
@@ -41,6 +45,55 @@ class RouteHistoryDatabaseTest {
             assertTrue(entries.first().repeat)
             assertEquals(3000L, entries.first().playedAtMillis)
             assertEquals("返程", entries.last().name)
+        }
+    }
+
+    @Test
+    fun savedHistoryOptionsAreReadOnTheNextLoadWithoutChangingTheRecordedRoute() {
+        withDatabase { history ->
+            history.record(points, 1.2, true, "散步", 1000L)
+            val original = history.entries().single()
+            history.record(points.reversed(), 2.0, false, "返程", 2000L)
+            val newSpeed = 1000.0 / 306
+
+            assertTrue(history.updatePlaybackOptions(original.id, original.speedMetersPerSecond, false))
+            assertFalse(history.entries().last().repeat)
+            assertTrue(history.updatePlaybackOptions(original.id, newSpeed, false))
+            assertFalse(history.updatePlaybackOptions(original.id, newSpeed, false))
+            assertFalse(history.updatePlaybackOptions(-1, 3.0, true))
+
+            val loaded = history.entries()
+            assertEquals("返程", loaded.first().name)
+            assertEquals(2.0, loaded.first().speedMetersPerSecond, 0.0)
+            assertEquals(original.copy(speedMetersPerSecond = newSpeed, repeat = false), loaded.last())
+        }
+    }
+
+    @Test
+    fun updatingNamedRouteOptionsPersistsRepeatAndSupportsOlderRoutes() {
+        val base = InstrumentationRegistry.getInstrumentation().targetContext
+        val testName = "saved_route_speed_${UUID.randomUUID()}"
+        val preferences = base.getSharedPreferences(testName, Context.MODE_PRIVATE)
+        val context = object : ContextWrapper(base) {
+            override fun getSharedPreferences(name: String, mode: Int): SharedPreferences = preferences
+        }
+        try {
+            assertTrue(preferences.edit().putString("route:散步", "[]")
+                .putString("route_options:散步", """{"speed":"1.2","repeat":true}""")
+                .putString("route:旧路线", "[]").commit())
+            val newSpeed = 1000.0 / 306
+            assertTrue(SavedRouteOptions.updatePlaybackOptions(context, "散步", newSpeed, true))
+            assertTrue(SavedRouteOptions.updatePlaybackOptions(context, "散步", newSpeed, false))
+            assertFalse(SavedRouteOptions.updatePlaybackOptions(context, "散步", newSpeed, false))
+            val loaded = SavedRouteOptions.read(preferences, "散步")
+            assertEquals(newSpeed, loaded.getString("speed").toDouble(), 0.0)
+            assertFalse(loaded.getBoolean("repeat"))
+            assertTrue(SavedRouteOptions.updatePlaybackOptions(context, "旧路线", 1.2, true))
+            assertTrue(SavedRouteOptions.read(preferences, "旧路线").getBoolean("repeat"))
+            assertFalse(SavedRouteOptions.updatePlaybackOptions(context, "已删除", 2.0, true))
+            assertTrue(preferences.edit().commit())
+        } finally {
+            base.deleteSharedPreferences(testName)
         }
     }
 

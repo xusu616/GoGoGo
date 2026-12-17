@@ -124,6 +124,7 @@ public class RockerView extends View {
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
+        if (!isEnabled()) return true;
         switch (event.getAction()) {
             case MotionEvent.ACTION_DOWN:
                 /* 如果初始点击位置 不再内圆中,返回 false 将不再继续处理后续事件 */
@@ -152,6 +153,12 @@ public class RockerView extends View {
         }
 
         return true;
+    }
+
+    void resetDirection() {
+        isClick = false;
+        // The other joystick style may be visible, so this view may not have been measured.
+        if (dstRect != null) moveToPosition(viewCenterX, viewCenterY);
     }
 
     private void moveToPosition(float x, float y) {

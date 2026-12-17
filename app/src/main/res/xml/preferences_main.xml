@@ -91,6 +91,12 @@
             app:defaultValue="@string/history_expiration"
             app:summary="@string/history_expiration"
             app:iconSpaceReserved="false"/>
+        <com.suku616miao.meow.miaowuwu.ui.MaterialSwitchPreference
+            app:key="setting_hide_overlay_toast_hints"
+            app:title="@string/setting_hide_overlay_toast_hints"
+            app:summary="@string/setting_hide_overlay_toast_hints_summary"
+            app:defaultValue="false"
+            app:iconSpaceReserved="false"/>
     </PreferenceCategory>
 
     <PreferenceCategory

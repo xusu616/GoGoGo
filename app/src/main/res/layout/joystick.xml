@@ -19,12 +19,12 @@
             android:orientation="horizontal">
 
             <ImageButton
+                android:id="@+id/joystick_play_pause"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:clickable="false"
-                android:contentDescription="@string/joystick_move"
+                android:contentDescription="@string/joystick_pause"
                 android:background="?android:attr/selectableItemBackgroundBorderless"
-                android:src="@drawable/ic_move"/>
+                android:src="@drawable/ic_pause_simulation"/>
         </LinearLayout>
 
         <Space

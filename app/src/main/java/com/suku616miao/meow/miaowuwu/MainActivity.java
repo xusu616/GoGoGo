@@ -173,6 +173,8 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
     private double mPendingRouteSpeed;
     private boolean mPendingRouteRepeat;
     private String mPendingRouteName;
+    private long mPendingHistoryRouteId;
+    private boolean mSimulationStopping;
     private double[] mPendingPosition;
     private boolean mInitialized;
     private boolean mActivityResumed;
@@ -182,8 +184,8 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
         @Override
         public void run() {
             if (mServiceBinder != null) {
-                if (handleSimulationFailure()) return;
-                mRouteEditor.updatePlayback(mServiceBinder.getRouteSnapshot());
+                if (handleSimulationEnd()) return;
+                if (!mSimulationStopping) mRouteEditor.updatePlayback(mServiceBinder.getRouteSnapshot());
             }
             mRouteUiHandler.postDelayed(this, 100);
         }
@@ -264,15 +266,18 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
             @Override
             public void onServiceConnected(ComponentName name, IBinder service) {
                 mServiceBinder = (ServiceGo.ServiceGoBinder)service;
-                if (handleSimulationFailure()) return;
-                if (mPendingRoute != null) {
-                    mServiceBinder.startRoute(mPendingRoute, mPendingRouteSpeed, getConfiguredAltitude(), mPendingRouteRepeat, mPendingRouteName);
+                if (handleSimulationEnd()) return;
+                if (mSimulationStopping) {
+                    mServiceBinder.stopRoute();
+                } else if (mPendingRoute != null) {
+                    mServiceBinder.startRoute(mPendingRoute, mPendingRouteSpeed, getConfiguredAltitude(),
+                            mPendingRouteRepeat, mPendingRouteName, mPendingHistoryRouteId);
                     mPendingRoute = null;
                 } else {
                     mRouteEditor.setPlaybackState(mServiceBinder.getRouteState());
                     mRouteEditor.updatePlayback(mServiceBinder.getRouteSnapshot());
                 }
-                if (mPendingPosition != null) applyPendingPosition();
+                if (!mSimulationStopping && mPendingPosition != null) applyPendingPosition();
                 mRouteUiHandler.removeCallbacks(mRouteStatusPoll);
                 mRouteUiHandler.post(mRouteStatusPoll);
             }
@@ -284,6 +289,7 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
                 mPendingPosition = null;
                 mRouteUiHandler.removeCallbacks(mRouteStatusPoll);
                 mRouteEditor.setPlaybackState(ServiceGo.ROUTE_NONE);
+                mSimulationStopping = false;
                 isMockServStart = false;
                 if (mIsServiceBound) {
                     unbindService(mConnection);
@@ -318,13 +324,15 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
                 mPendingRouteSpeed = savedInstanceState.getDouble("pending_route_speed");
                 mPendingRouteRepeat = savedInstanceState.getBoolean("pending_route_repeat");
                 mPendingRouteName = savedInstanceState.getString("pending_route_name");
+                mPendingHistoryRouteId = savedInstanceState.getLong("pending_history_route_id");
             }
             if (savedInstanceState.getBoolean("mock_running")) {
                 // Reconnect to the existing service; never resend its starting coordinate on rotation.
                 mIsServiceBound = bindService(new Intent(this, ServiceGo.class), mConnection, 0);
                 isMockServStart = mIsServiceBound;
                 if (mIsServiceBound) {
-                    mRouteEditor.setConnecting();
+                    mSimulationStopping = savedInstanceState.getBoolean("mock_stopping");
+                    if (!mSimulationStopping) mRouteEditor.setConnecting();
                     mButtonStart.setImageResource(R.drawable.ic_fly);
                 } else {
                     mPendingRoute = null;
@@ -438,6 +446,7 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
         state.putFloat("map_zoom", mapStatus.zoom);
         state.putBoolean("route_editor_open", mRouteEditor.isOpen());
         state.putBoolean("mock_running", isMockServStart);
+        state.putBoolean("mock_stopping", mSimulationStopping);
         if (mMarkLatLngMap != null) {
             state.putDoubleArray("selected_position", new double[] {mMarkLatLngMap.latitude, mMarkLatLngMap.longitude});
             state.putString("selected_position_name", mMarkName);
@@ -453,6 +462,7 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
             state.putDouble("pending_route_speed", mPendingRouteSpeed);
             state.putBoolean("pending_route_repeat", mPendingRouteRepeat);
             state.putString("pending_route_name", mPendingRouteName);
+            state.putLong("pending_history_route_id", mPendingHistoryRouteId);
         }
         super.onSaveInstanceState(state);
     }
@@ -1011,6 +1021,7 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
                 }
             }
             @Override public boolean onStartRoute(List<RoutePoint> points, double speed, boolean repeat) {
+                if (mSimulationStopping) return false;
                 if (!GoUtils.isGpsOpened(MainActivity.this)) {
                     GoUtils.showEnableGpsDialog(MainActivity.this);
                     return false;
@@ -1025,22 +1036,18 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
                 }
                 // Route playback has its own position; the normal position button stops it.
                 mMarkLatLngMap = null;
-                if (isMockServStart) {
-                    if (mServiceBinder == null) {
-                        mPendingRoute = new ArrayList<>(points);
-                        mPendingRouteSpeed = speed;
-                        mPendingRouteRepeat = repeat;
-                        mPendingRouteName = mRouteEditor.getRouteName();
-                    } else {
-                        mServiceBinder.startRoute(points, speed, getConfiguredAltitude(), repeat, mRouteEditor.getRouteName());
-                    }
+                String name = mRouteEditor.getRouteName();
+                long historyId = mRouteEditor.getLoadedHistoryId();
+                if (mServiceBinder != null) {
+                    mServiceBinder.startRoute(points, speed, getConfiguredAltitude(), repeat, name, historyId);
                 } else {
                     mPendingRoute = new ArrayList<>(points);
                     mPendingRouteSpeed = speed;
                     mPendingRouteRepeat = repeat;
-                    mPendingRouteName = mRouteEditor.getRouteName();
+                    mPendingRouteName = name;
+                    mPendingHistoryRouteId = historyId;
                     RoutePoint first = points.get(0);
-                    if (!startMockService(first.getLongitude(), first.getLatitude(), getConfiguredAltitude())) {
+                    if (!isMockServStart && !startMockService(first.getLongitude(), first.getLatitude(), getConfiguredAltitude())) {
                         mPendingRoute = null;
                         return false;
                     }
@@ -1050,12 +1057,10 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
             @Override public void onPauseRoute() { mServiceBinder.pauseRoute(); }
             @Override public void onResumeRoute() { mServiceBinder.resumeRoute(); }
             @Override public void onStopRoute() {
-                mPendingRoute = null;
-                stopGoLocation();
-                mRouteEditor.setPlaybackState(ServiceGo.ROUTE_NONE);
+                requestStopGoLocation();
             }
             @Override public void onReplaceRoute() {
-                if (isMockServStart) stopGoLocation();
+                if (isMockServStart) requestStopGoLocation();
             }
         });
     }
@@ -1088,6 +1093,19 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
 
     }
 
+    private void requestStopGoLocation() {
+        if (mSimulationStopping) return;
+        mPendingRoute = null;
+        mPendingPosition = null;
+        mRouteEditor.setPlaybackState(ServiceGo.ROUTE_NONE);
+        if (!mIsServiceBound) {
+            stopGoLocation();
+            return;
+        }
+        mSimulationStopping = true;
+        if (mServiceBinder != null) mServiceBinder.stopRoute();
+    }
+
     private void stopGoLocation() {
         mRouteUiHandler.removeCallbacks(mRouteStatusPoll);
         mPendingRoute = null;
@@ -1101,18 +1119,19 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
         Intent serviceGoIntent = new Intent(MainActivity.this, ServiceGo.class);
         stopService(serviceGoIntent);
         isMockServStart = false;
+        mSimulationStopping = false;
         mButtonStart.setImageResource(R.drawable.ic_position);
     }
 
     private void doGoLocation(View v) {
+        if (mSimulationStopping) return;
         if (mRouteEditor.isOpen()) {
             mRouteEditor.toggle();
             GoUtils.DisplayToast(this, getString(R.string.route_changes_may_not_be_saved));
         }
         // Stopping never requires network, location or overlay access to remain enabled.
         if (isMockServStart && mMarkLatLngMap == null) {
-            stopGoLocation();
-            Snackbar.make(v, "模拟位置已终止", Snackbar.LENGTH_LONG).show();
+            requestStopGoLocation();
             return;
         }
         if (!GoUtils.isNetworkAvailable(this)) {
@@ -1175,7 +1194,7 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
     }
 
     private void applyPendingPosition() {
-        if (handleSimulationFailure()) return;
+        if (handleSimulationEnd()) return;
         double[] position = mPendingPosition;
         mPendingPosition = null;
         mServiceBinder.setPosition(position[0], position[1], position[2]);
@@ -1183,11 +1202,12 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
         Snackbar.make(mButtonStart, "已传送到新位置", Snackbar.LENGTH_LONG).show();
     }
 
-    private boolean handleSimulationFailure() {
-        if (mServiceBinder.getRouteState() != ServiceGo.ROUTE_FAILED) return false;
+    private boolean handleSimulationEnd() {
+        int state = mServiceBinder.getRouteState();
+        if (state != ServiceGo.ROUTE_FAILED && state != ServiceGo.ROUTE_STOPPED) return false;
         String reason = mServiceBinder.getFailureReason();
         stopGoLocation();
-        GoUtils.DisplayToast(this, reason);
+        if (state == ServiceGo.ROUTE_FAILED) GoUtils.DisplayToast(this, reason);
         return true;
     }
 

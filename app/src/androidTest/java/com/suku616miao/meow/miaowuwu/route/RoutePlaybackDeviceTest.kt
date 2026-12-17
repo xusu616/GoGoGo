@@ -10,9 +10,14 @@ import android.location.LocationManager
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.View
+import androidx.appcompat.app.AlertDialog
 import androidx.preference.PreferenceManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.suku616miao.meow.miaowuwu.R
+import com.suku616miao.meow.miaowuwu.joystick.JoyStick
 import com.suku616miao.meow.miaowuwu.service.ServiceGo
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
@@ -63,21 +68,41 @@ class RoutePlaybackDeviceTest {
             bound = context.bindService(intent, connection, Context.BIND_AUTO_CREATE)
             assertTrue(bound)
             assertTrue("Service must connect", connected.await(10, TimeUnit.SECONDS))
+            val overlay = joystick(binder)
+            val joystick = joystickField(overlay, "mJoystickLayout") as View
+            val playbackButton = joystick.findViewById<View>(R.id.joystick_play_pause)
             locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 0, 0f, listener, Looper.getMainLooper())
 
             binder.startRoute(points, 5.0, 55.0, false, historyName)
             awaitState(binder, ServiceGo.ROUTE_PLAYING)
             SystemClock.sleep(200)
-            binder.pauseRoute()
+            instrumentation.runOnMainSync { playbackButton.performClick() }
             val paused = awaitState(binder, ServiceGo.ROUTE_PAUSED)
             SystemClock.sleep(350)
             assertEquals(paused, binder.routeSnapshot)
-            binder.resumeRoute()
+            instrumentation.runOnMainSync {
+                assertEquals(context.getString(R.string.joystick_resume), playbackButton.contentDescription)
+                playbackButton.performClick()
+            }
             val finished = awaitState(binder, ServiceGo.ROUTE_FINISHED)
             assertEquals(points.last().latitude, finished.latitude, 0.0)
             assertEquals(points.last().longitude, finished.longitude, 0.0)
+            instrumentation.waitForIdleSync()
+            val rocker = joystick.findViewById<View>(R.id.joystick_rocker)
+            val eastButton = joystick.findViewById<View>(R.id.btn_east)
+            instrumentation.runOnMainSync {
+                assertTrue(rocker.isEnabled)
+                assertTrue(eastButton.isEnabled)
+                if (rocker.visibility == View.VISIBLE) dragRockerEast(rocker)
+                else eastButton.performClick()
+            }
+            val manual = awaitState(binder, ServiceGo.ROUTE_NONE)
+            assertTrue("Manual movement must start from the endpoint", manual.longitude > finished.longitude)
 
-            binder.startRoute(points, 20.0, 55.0, true, historyName)
+            val historyId = RouteHistoryDatabase(context).use { history ->
+                history.entries().single { it.name == historyName }.id
+            }
+            binder.startRoute(points, 20.0, 55.0, true, historyName, historyId)
             awaitState(binder, ServiceGo.ROUTE_PLAYING)
             locations.clear()
             // The short salted closed path takes less than two seconds per lap at this speed.
@@ -97,6 +122,29 @@ class RoutePlaybackDeviceTest {
                 assertEquals(20.0, entry.speedMetersPerSecond, 0.0)
                 assertTrue(entry.repeat)
             }
+            instrumentation.runOnMainSync {
+                assertFalse(rocker.isEnabled)
+                assertFalse(eastButton.isEnabled)
+                assertEquals(context.getString(R.string.joystick_pause), playbackButton.contentDescription)
+                assertTrue(playbackButton.performLongClick())
+                val dialog = joystickField(overlay, "mStopDialog") as AlertDialog
+                assertTrue(dialog.isShowing)
+                dialog.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+            }
+            instrumentation.waitForIdleSync()
+            assertEquals(ServiceGo.ROUTE_PLAYING, binder.routeState)
+            instrumentation.runOnMainSync {
+                assertTrue(playbackButton.performLongClick())
+                val dialog = joystickField(overlay, "mStopDialog") as AlertDialog
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            }
+            awaitState(binder, ServiceGo.ROUTE_STOPPED)
+            val stoppedAt = SystemClock.elapsedRealtimeNanos()
+            SystemClock.sleep(350)
+            assertFalse("The service must not inject GPS positions after confirming stop",
+                locations.any { it.isMock && it.elapsedRealtimeNanos > stoppedAt })
+            instrumentation.waitForIdleSync()
+            instrumentation.runOnMainSync { assertFalse(joystick.isAttachedToWindow) }
         } finally {
             locationManager.removeUpdates(listener)
             instrumentation.runOnMainSync {
@@ -117,6 +165,31 @@ class RoutePlaybackDeviceTest {
             assertTrue(editor.commit())
             assertEquals(savedStrength, preferences.all[strengthKey])
             assertEquals(savedLegacy, preferences.all[legacyKey])
+        }
+    }
+
+    private fun joystick(binder: ServiceGo.ServiceGoBinder): JoyStick {
+        val owner = binder.javaClass.declaredFields.single { it.type == ServiceGo::class.java }
+        val service = owner.apply { isAccessible = true }.get(binder)
+        return ServiceGo::class.java.getDeclaredField("mJoyStick")
+            .apply { isAccessible = true }.get(service) as JoyStick
+    }
+
+    private fun joystickField(joystick: JoyStick, name: String): Any? =
+        JoyStick::class.java.getDeclaredField(name).apply { isAccessible = true }.get(joystick)
+
+    private fun dragRockerEast(rocker: View) {
+        val now = SystemClock.uptimeMillis()
+        val center = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN,
+            rocker.width * 0.5f, rocker.height * 0.5f, 0)
+        val east = MotionEvent.obtain(now, now, MotionEvent.ACTION_MOVE,
+            rocker.width * 0.8f, rocker.height * 0.5f, 0)
+        try {
+            rocker.dispatchTouchEvent(center)
+            rocker.dispatchTouchEvent(east)
+        } finally {
+            center.recycle()
+            east.recycle()
         }
     }
 

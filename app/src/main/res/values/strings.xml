@@ -97,7 +97,14 @@
     <string name="joystick_history_tips">搜索或点击历史位置</string>
     <string name="joystick_history">历史记录</string>
     <string name="joystick_map">地图</string>
-    <string name="joystick_move">移动</string>
+    <string name="joystick_stop">停止模拟</string>
+    <string name="joystick_pause">暂停模拟</string>
+    <string name="joystick_resume">继续模拟</string>
+    <string name="joystick_stop_confirmation">停止模拟并关闭悬浮窗？</string>
+    <string name="joystick_stop_long_press_again">再长按一次停止模拟</string>
+    <string name="joystick_play_pause_hint">长按可以停止模拟并关闭悬浮窗</string>
+    <string name="setting_hide_overlay_toast_hints">隐藏悬浮窗的多余 Toast 提示</string>
+    <string name="setting_hide_overlay_toast_hints_summary">隐藏暂停、继续时的操作提示和传送成功提示</string>
     <string name="joystick_walk">步行</string>
     <string name="joystick_run">跑步</string>
     <string name="joystick_bike">自行车</string>

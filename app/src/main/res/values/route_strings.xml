@@ -27,9 +27,10 @@
     <string name="route_invalid_speed">请输入大于 0 的有效速度。</string>
     <string name="route_running">路线播放中，选点已锁定。</string>
     <string name="route_paused">路线已暂停，位置保持不变。</string>
-    <string name="route_finished">已到达终点。可重新开始或继续编辑。</string>
+    <string name="route_finished">已到达终点，可从这里使用摇杆继续移动。</string>
     <string name="route_stop_before_edit">请先停止路线播放，再编辑或退出路线。</string>
     <string name="route_save">保存当前路线</string>
+    <string name="route_playback_options_saved">已保存路线播放设置</string>
     <string name="route_name">路线名称</string>
     <string name="route_empty_name">请输入路线名称。</string>
     <string name="route_saved_ok">路线已保存。</string>

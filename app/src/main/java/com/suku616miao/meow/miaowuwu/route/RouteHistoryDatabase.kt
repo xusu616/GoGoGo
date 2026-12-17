@@ -92,6 +92,17 @@ class RouteHistoryDatabase @JvmOverloads constructor(
         writableDatabase.update("route_history", ContentValues().apply { put("name", name) }, "id = ?", arrayOf(id.toString()))
     }
 
+    fun updatePlaybackOptions(id: Long, speedMetersPerSecond: Double, repeat: Boolean): Boolean {
+        require(speedMetersPerSecond.isFinite() && speedMetersPerSecond > 0.0)
+        val repeatValue = if (repeat) 1 else 0
+        val values = ContentValues().apply {
+            put("speed", speedMetersPerSecond)
+            put("repeat", repeatValue)
+        }
+        return writableDatabase.update("route_history", values, "id = ? AND (speed != ? OR repeat != ?)",
+            arrayOf(id.toString(), speedMetersPerSecond.toString(), repeatValue.toString())) == 1
+    }
+
     fun delete(id: Long) {
         writableDatabase.delete("route_history", "id = ?", arrayOf(id.toString()))
     }

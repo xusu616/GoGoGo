@@ -41,10 +41,10 @@ class RouteSelectionDeviceTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         val preferences = context.getSharedPreferences("routes", Context.MODE_PRIVATE)
-        val changedKeys = listOf("draft", "draft_name", "draft_speed", "draft_repeat")
+        val changedKeys = listOf("draft", "draft_name", "draft_speed", "draft_repeat", "draft_history_id")
         val original = preferences.all.filterKeys { it in changedKeys }
         val points = listOf(RoutePoint(28.1, 112.9), RoutePoint(28.1001, 112.9001))
-        val entry = RouteHistoryEntry(-1, "坐标转换回归", points, 3.268, true, System.currentTimeMillis())
+        val entry = RouteHistoryEntry(123, "坐标转换回归", points, 3.268, true, System.currentTimeMillis())
         val activity = instrumentation.startActivitySync(
             Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         ) as MainActivity
@@ -64,6 +64,7 @@ class RouteSelectionDeviceTest {
             }
             assertEquals(entry.speedMetersPerSecond, preferences.getString("draft_speed", null)!!.toDouble(), 0.0)
             assertTrue(preferences.getBoolean("draft_repeat", false))
+            assertEquals(entry.id, preferences.getLong("draft_history_id", 0L))
         } finally {
             instrumentation.runOnMainSync { activity.finish() }
             instrumentation.waitForIdleSync()
@@ -73,6 +74,7 @@ class RouteSelectionDeviceTest {
                     null -> editor.remove(key)
                     is String -> editor.putString(key, value)
                     is Boolean -> editor.putBoolean(key, value)
+                    is Long -> editor.putLong(key, value)
                     else -> error("Unexpected route preference type for $key")
                 }
             }

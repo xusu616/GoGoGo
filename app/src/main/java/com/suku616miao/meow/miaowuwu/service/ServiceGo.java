@@ -36,6 +36,7 @@ import com.suku616miao.meow.miaowuwu.R;
 import com.suku616miao.meow.miaowuwu.joystick.JoyStick;
 import com.suku616miao.meow.miaowuwu.route.RoutePath;
 import com.suku616miao.meow.miaowuwu.route.RouteHistoryDatabase;
+import com.suku616miao.meow.miaowuwu.route.SavedRouteOptions;
 import com.suku616miao.meow.miaowuwu.route.RoutePathNoise;
 import com.suku616miao.meow.miaowuwu.route.RouteOffsetPreferences;
 import com.suku616miao.meow.miaowuwu.route.RoutePlayer;
@@ -45,6 +46,7 @@ import com.suku616miao.meow.miaowuwu.utils.GoUtils;
 
 import java.util.ArrayList;
 import java.util.List;
+import org.json.JSONException;
 
 public class ServiceGo extends Service {
     // 定位相关变量
@@ -68,15 +70,18 @@ public class ServiceGo extends Service {
     public static final int ROUTE_PAUSED = 2;
     public static final int ROUTE_FINISHED = 3;
     public static final int ROUTE_FAILED = 4;
+    public static final int ROUTE_STOPPED = 5;
     private volatile int mRouteState = ROUTE_NONE;
     private volatile String mFailureReason;
     private volatile RoutePlaybackSnapshot mRouteSnapshot =
             new RoutePlaybackSnapshot(ROUTE_NONE, DEFAULT_LAT, DEFAULT_LNG);
     private RoutePlayer mRoutePlayer;
+    private boolean mManualPaused;
     private final RoutePathNoise mRoutePathNoise = new RoutePathNoise();
     private double mRouteSpeed;
     private long mLastRouteTick;
     private JoyStick mJoyStick;
+    private boolean mOwnsTestProviders;
     private final Handler mMainHandler = new Handler(Looper.getMainLooper());
     private volatile PositionSnapshot mJoyStickPosition;
     private final Runnable mUpdateJoyStickPosition = () -> {
@@ -117,6 +122,7 @@ public class ServiceGo extends Service {
             failSimulation("模拟位置权限已撤销，请重新选择影梭为模拟位置信息应用", null);
             return;
         }
+        mOwnsTestProviders = true;
         removeTestProviderNetwork();
         if (!addTestProviderNetwork()) return;
         removeTestProviderGPS();
@@ -156,8 +162,7 @@ public class ServiceGo extends Service {
 
         mJoyStick.destroy();
 
-        removeTestProviderNetwork();
-        removeTestProviderGPS();
+        releaseTestProviders();
 
         unregisterReceiver(mActReceiver);
         stopForeground(STOP_FOREGROUND_REMOVE);
@@ -202,14 +207,14 @@ public class ServiceGo extends Service {
 
     private void initJoyStick() {
         mJoyStick = new JoyStick(this);
+        mJoyStick.setSimulationControlListeners(
+                () -> mLocHandler.post(this::toggleSimulationPlayback),
+                () -> mLocHandler.post(() -> finishSimulation(ROUTE_STOPPED)));
         mJoyStick.setListener(new JoyStick.JoyStickClickListener() {
             @Override
             public void onMoveInfo(double speed, double disLng, double disLat, double angle) {
                 mLocHandler.post(() -> {
-                    if (isStop) return;
-                    if (mRouteState == ROUTE_PLAYING || mRouteState == ROUTE_PAUSED) {
-                        return;
-                    }
+                    if (isStop || isManualMovementLocked()) return;
                     clearFinishedRoute();
                     mSpeed = speed;
                     // 根据当前的经纬度和距离，计算下一个经纬度。
@@ -223,10 +228,7 @@ public class ServiceGo extends Service {
             @Override
             public void onPositionInfo(double lng, double lat, double alt) {
                 mLocHandler.post(() -> {
-                    if (isStop) return;
-                    if (mRouteState == ROUTE_PLAYING || mRouteState == ROUTE_PAUSED) {
-                        return;
-                    }
+                    if (isStop || isManualMovementLocked()) return;
                     clearFinishedRoute();
                     mCurLng = lng;
                     mCurLat = lat;
@@ -277,7 +279,7 @@ public class ServiceGo extends Service {
         if (mRoutePlayer.isComplete()) {
             mSpeed = 0.0;
             mRouteState = ROUTE_FINISHED;
-            setJoyStickRoutePlaybackActive(false);
+            updateJoyStickControls();
         }
     }
 
@@ -288,7 +290,6 @@ public class ServiceGo extends Service {
         mMainHandler.post(mUpdateJoyStickPosition);
     }
 
-    /** Terminal failure is published before the main thread releases the foreground service. */
     private void failSimulation(String reason, RuntimeException error) {
         if (Looper.myLooper() != mLocHandler.getLooper()) {
             // Initial registration fails on the lifecycle thread; route state belongs to the worker.
@@ -296,27 +297,98 @@ public class ServiceGo extends Service {
             return;
         }
         if (isStop) return;
+        mFailureReason = reason;
+        XLog.e(reason, error);
+        finishSimulation(ROUTE_FAILED);
+    }
+
+    private void finishSimulation(int terminalState) {
+        if (isStop) return;
         isStop = true;
         mRoutePlayer = null;
         mSpeed = 0.0;
-        mFailureReason = reason;
-        mRouteState = ROUTE_FAILED;
         mLocHandler.removeMessages(HANDLER_MSG_ID);
-        mRouteSnapshot = new RoutePlaybackSnapshot(ROUTE_FAILED, mCurLat, mCurLng);
-        XLog.e(reason, error);
+        RoutePlaybackSnapshot terminal = new RoutePlaybackSnapshot(terminalState, mCurLat, mCurLng);
         mMainHandler.removeCallbacks(mUpdateJoyStickPosition);
         mMainHandler.post(() -> {
             mJoyStick.hide();
+            // A bound Activity can keep the Service instance alive after stopSelf().
+            releaseTestProviders();
+            stopForeground(STOP_FOREGROUND_REMOVE);
             stopSelf();
+            mRouteSnapshot = terminal;
+            mRouteState = terminalState;
         });
     }
 
-    private void setJoyStickRoutePlaybackActive(boolean active) {
-        mMainHandler.post(() -> {
-            if (!isStop) {
-                mJoyStick.setRoutePlaybackActive(active);
+    private void saveStartedRoute(RoutePath path, double speed, boolean repeat, String name, long historyId) {
+        boolean optionsChanged = false;
+        if (historyId == 0 && name != null) {
+            try {
+                optionsChanged = SavedRouteOptions.updatePlaybackOptions(this, name, speed, repeat);
+            } catch (JSONException error) {
+                XLog.e("无法更新已保存路线的播放设置", error);
             }
+        }
+        try (RouteHistoryDatabase history = new RouteHistoryDatabase(this)) {
+            if (historyId != 0) optionsChanged = history.updatePlaybackOptions(historyId, speed, repeat);
+            history.record(path.getPoints(), speed, repeat, name);
+        } catch (SQLiteException error) {
+            XLog.e("无法保存路线播放历史", error);
+        }
+        if (optionsChanged) mMainHandler.post(() -> GoUtils.DisplayToast(this, getString(R.string.route_playback_options_saved)));
+    }
+
+    private void releaseTestProviders() {
+        if (!mOwnsTestProviders) return;
+        mOwnsTestProviders = false;
+        removeTestProviderNetwork();
+        removeTestProviderGPS();
+    }
+
+    private boolean isManualMovementLocked() {
+        return mManualPaused || mRouteState == ROUTE_PLAYING || mRouteState == ROUTE_PAUSED;
+    }
+
+    private void updateJoyStickControls() {
+        boolean locked = isManualMovementLocked();
+        boolean paused = mManualPaused || mRouteState == ROUTE_PAUSED;
+        mMainHandler.post(() -> {
+            if (!isStop) mJoyStick.setSimulationControls(locked, paused);
         });
+    }
+
+    private void toggleSimulationPlayback() {
+        if (isStop) return;
+        if (mRouteState == ROUTE_PLAYING) {
+            pauseRoutePlayback();
+        } else if (mRouteState == ROUTE_PAUSED) {
+            resumeRoutePlayback();
+        } else {
+            mManualPaused = !mManualPaused;
+            mSpeed = 0.0;
+            updateJoyStickControls();
+        }
+    }
+
+    private void pauseRoutePlayback() {
+        if (isStop || mRouteState != ROUTE_PLAYING) return;
+        updateRoutePosition();
+        if (mRouteState == ROUTE_PLAYING) {
+            mSpeed = 0.0;
+            mRouteState = ROUTE_PAUSED;
+            updateJoyStickControls();
+        }
+        publishJoyStickPosition();
+    }
+
+    private void resumeRoutePlayback() {
+        if (isStop || mRouteState != ROUTE_PAUSED) return;
+        mLastRouteTick = SystemClock.elapsedRealtime();
+        mSpeed = mRouteSpeed;
+        mRouteState = ROUTE_PLAYING;
+        updateJoyStickControls();
+        publishJoyStickPosition();
     }
 
     private void clearFinishedRoute() {
@@ -485,7 +557,7 @@ public class ServiceGo extends Service {
                 // A confirmed map teleport replaces route playback atomically on the position thread.
                 mRoutePlayer = null;
                 mRouteState = ROUTE_NONE;
-                setJoyStickRoutePlaybackActive(false);
+                updateJoyStickControls();
                 mCurLng = lng;
                 mCurLat = lat;
                 mCurAlt = alt;
@@ -503,6 +575,10 @@ public class ServiceGo extends Service {
         }
 
         public void startRoute(List<RoutePoint> points, double speed, double altitude, boolean repeat, String name) {
+            startRoute(points, speed, altitude, repeat, name, 0);
+        }
+
+        public void startRoute(List<RoutePoint> points, double speed, double altitude, boolean repeat, String name, long historyId) {
             RoutePath path = new RoutePath(new ArrayList<>(points));
             RoutePath playbackPath = mRoutePathNoise.apply(repeat ? path.closed() : path,
                     RouteOffsetPreferences.maximumMeters(ServiceGo.this));
@@ -510,6 +586,7 @@ public class ServiceGo extends Service {
             mLocHandler.post(() -> {
                 if (isStop) return;
                 mRoutePlayer = player;
+                mManualPaused = false;
                 mRouteSpeed = speed;
                 mSpeed = speed;
                 mCurAlt = altitude;
@@ -518,54 +595,29 @@ public class ServiceGo extends Service {
                 mCurLat = position.getLatitude();
                 mCurBea = (float) player.getBearingDegrees();
                 mLastRouteTick = SystemClock.elapsedRealtime();
-                mRouteState = ROUTE_PLAYING;
-                try (RouteHistoryDatabase history = new RouteHistoryDatabase(ServiceGo.this)) {
-                    // Store original vertices, never the generated noise or per-tick positions.
-                    history.record(path.getPoints(), speed, repeat, name);
-                } catch (SQLiteException error) {
-                    // A full/unavailable history database must not interrupt active playback.
-                    XLog.e("无法保存路线播放历史", error);
+                if (!GoUtils.isAllowMockLocation(ServiceGo.this)) {
+                    failSimulation("模拟位置权限已撤销，请重新选择影梭为模拟位置信息应用", null);
+                    return;
                 }
-                setJoyStickRoutePlaybackActive(true);
+                if (!setLocationNetwork() || !setLocationGPS()) return;
+                mRouteState = ROUTE_PLAYING;
+                // The first position was accepted. Persist the requested options and original vertices.
+                saveStartedRoute(path, speed, repeat, name, historyId);
+                updateJoyStickControls();
                 publishJoyStickPosition();
             });
         }
 
         public void pauseRoute() {
-            mLocHandler.post(() -> {
-                if (isStop) return;
-                if (mRouteState == ROUTE_PLAYING) {
-                    updateRoutePosition();
-                    if (mRouteState == ROUTE_PLAYING) {
-                        mSpeed = 0.0;
-                        mRouteState = ROUTE_PAUSED;
-                    }
-                    publishJoyStickPosition();
-                }
-            });
+            mLocHandler.post(ServiceGo.this::pauseRoutePlayback);
         }
 
         public void resumeRoute() {
-            mLocHandler.post(() -> {
-                if (isStop) return;
-                if (mRouteState == ROUTE_PAUSED) {
-                    mLastRouteTick = SystemClock.elapsedRealtime();
-                    mSpeed = mRouteSpeed;
-                    mRouteState = ROUTE_PLAYING;
-                    publishJoyStickPosition();
-                }
-            });
+            mLocHandler.post(ServiceGo.this::resumeRoutePlayback);
         }
 
         public void stopRoute() {
-            mLocHandler.post(() -> {
-                if (isStop) return;
-                mRoutePlayer = null;
-                mRouteState = ROUTE_NONE;
-                mSpeed = 0.0;
-                setJoyStickRoutePlaybackActive(false);
-                publishJoyStickPosition();
-            });
+            mLocHandler.post(() -> finishSimulation(ROUTE_STOPPED));
         }
 
         public int getRouteState() {

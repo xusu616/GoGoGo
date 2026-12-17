@@ -126,6 +126,8 @@ class RouteEditor(
     private var playbackPosition: LatLng? = null
     private var lastSnapshot: RoutePlaybackSnapshot? = null
     private var currentName: String? = null
+    var loadedHistoryId: Long = 0
+        private set
     val routeName: String?
         get() = currentName
     private var playbackState = ServiceGo.ROUTE_NONE
@@ -147,6 +149,7 @@ class RouteEditor(
         synchronizeFields()
         repeat.isChecked = preferences.getBoolean("draft_repeat", false)
         currentName = preferences.getString("draft_name", null)
+        loadedHistoryId = preferences.getLong("draft_history_id", 0L)
         speed.doAfterTextChanged {
             if (!syncingSpeed) {
                 speedInput.editSpeed(it.toString())
@@ -270,7 +273,7 @@ class RouteEditor(
     fun setPlaybackState(state: Int) {
         playbackState = state
         starting = false
-        if (state == ServiceGo.ROUTE_NONE) {
+        if (!state.hasMovingPosition()) {
             playbackPosition = null
             lastSnapshot = null
         }
@@ -284,7 +287,7 @@ class RouteEditor(
         val wasStarting = starting
         playbackState = snapshot.state
         if (snapshot.state != ServiceGo.ROUTE_NONE) starting = false
-        if (snapshot.state == ServiceGo.ROUTE_NONE) {
+        if (!snapshot.state.hasMovingPosition()) {
             playbackPosition = null
         } else if (playbackPosition == null || lastSnapshot == null || lastSnapshot?.latitude != snapshot.latitude ||
             lastSnapshot?.longitude != snapshot.longitude) {
@@ -381,14 +384,14 @@ class RouteEditor(
     }
 
     private fun updatePlaybackDot() {
-        val position = playbackPosition
-        val visible = playbackState != ServiceGo.ROUTE_NONE && position != null
-        if (!visible) {
-            playbackDot?.isVisible = false
-            playbackHalo?.isVisible = false
+        val center = playbackPosition
+        if (center == null || !playbackState.hasMovingPosition()) {
+            playbackDot?.remove()
+            playbackHalo?.remove()
+            playbackDot = null
+            playbackHalo = null
             return
         }
-        val center = checkNotNull(position)
         val density = activity.resources.displayMetrics.density
         if (playbackDot == null) {
             playbackHalo = map.addOverlay(DotOptions().center(center).color(Color.WHITE)
@@ -404,6 +407,8 @@ class RouteEditor(
             playbackDot?.isVisible = true
         }
     }
+
+    private fun Int.hasMovingPosition() = this == ServiceGo.ROUTE_PLAYING || this == ServiceGo.ROUTE_PAUSED
 
     private fun updateControls() {
         val points = draft.points
@@ -462,11 +467,11 @@ class RouteEditor(
     }
 
     private fun persistOptions() {
-        val value = speedInput.speedMetersPerSecond
-        if (value != null) {
-            preferences.edit().putString("draft_speed", value.toString())
-                .putBoolean("draft_repeat", repeat.isChecked).putString("draft_name", currentName).apply()
-        }
+        val value = speedInput.speedMetersPerSecond ?: return
+        val editor = preferences.edit().putString("draft_speed", value.toString())
+            .putBoolean("draft_repeat", repeat.isChecked).putString("draft_name", currentName)
+        if (loadedHistoryId == 0L) editor.remove("draft_history_id") else editor.putLong("draft_history_id", loadedHistoryId)
+        editor.apply()
     }
 
     private fun updateEstimate() {
@@ -527,18 +532,20 @@ class RouteEditor(
             .setMessage(if (isLocked) activity.getString(R.string.route_replace_playing)
                 else activity.getString(R.string.route_summary, entry.points.size, RoutePath(entry.points).totalDistanceMeters))
             .setPositiveButton(R.string.route_load) { _, _ ->
-                replaceDraft(mapPoints, entry.name, entry.speedMetersPerSecond, entry.repeat)
+                replaceDraft(mapPoints, entry.name, entry.speedMetersPerSecond, entry.repeat, entry.id)
                 if (!isOpen) toggle()
                 showRouteOnMap()
             }
             .setNegativeButton(android.R.string.cancel, null).show()
     }
 
-    private fun replaceDraft(points: List<RoutePoint>, name: String?, speedValue: Double, repeatValue: Boolean) {
+    private fun replaceDraft(points: List<RoutePoint>, name: String?, speedValue: Double, repeatValue: Boolean,
+        historyId: Long = 0L) {
         if (isLocked || playbackState != ServiceGo.ROUTE_NONE) listener.onReplaceRoute()
         setPlaybackState(ServiceGo.ROUTE_NONE)
         draft.replace(points)
         currentName = name
+        loadedHistoryId = historyId
         speedInput.restore(speedValue)
         synchronizeFields()
         repeat.isChecked = repeatValue
@@ -597,6 +604,7 @@ class RouteEditor(
         preferences.edit().putString("route:$name", encodePoints(points))
             .putString("route_options:$name", JSONObject().put("speed", value.toString()).put("repeat", repeat.isChecked).toString()).apply()
         currentName = name
+        loadedHistoryId = 0L
         persistOptions()
         showMessage(R.string.route_saved_ok)
     }
@@ -604,16 +612,13 @@ class RouteEditor(
     private fun loadNamedRoute(key: String) {
         val encoded = preferences.getString(key, null) ?: return
         val name = key.removePrefix("route:")
-        var loadedSpeed = 1.2
-        var loadedRepeat = false
+        val loadedSpeed: Double
+        val loadedRepeat: Boolean
         val points = try {
-            val options = preferences.getString("route_options:$name", null)
-            if (options != null) {
-                val decodedOptions = JSONObject(options)
-                loadedSpeed = decodedOptions.getString("speed").toDouble()
-                require(loadedSpeed.isFinite() && loadedSpeed > 0) { "Invalid saved route speed" }
-                loadedRepeat = decodedOptions.getBoolean("repeat")
-            }
+            val options = SavedRouteOptions.read(preferences, name)
+            loadedSpeed = options.getString("speed").toDouble()
+            require(loadedSpeed.isFinite() && loadedSpeed > 0) { "Invalid saved route speed" }
+            loadedRepeat = options.getBoolean("repeat")
             decodePoints(encoded, allowSinglePoint = false)
         } catch (error: JSONException) {
             showMessage(R.string.route_saved_bad)
