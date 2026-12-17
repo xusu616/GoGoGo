@@ -38,9 +38,11 @@ class RouteOffsetPreferencesTest {
             instrumentation.runOnMainSync {
                 val context = ContextThemeWrapper(isolatedContext, R.style.AppTheme)
                 // Exercise the real settings Fragment lifecycle without opening the map or an Activity.
-                for (initialStrength in listOf(0f, 17f)) {
-                    preferences.edit().remove("setting_route_random_offset")
-                        .putFloat("setting_route_offset_strength", initialStrength).commit()
+                for (savedStrength in listOf(null, 0f, 17f)) {
+                    val editor = preferences.edit().remove("setting_route_random_offset")
+                    if (savedStrength == null) editor.remove("setting_route_offset_strength")
+                    else editor.putFloat("setting_route_offset_strength", savedStrength)
+                    editor.commit()
                     val host = object : FragmentHostCallback<Context>(context, Handler(Looper.getMainLooper()), 0) {
                         override fun onGetHost(): Context = context
                     }
@@ -64,7 +66,7 @@ class RouteOffsetPreferencesTest {
                         assertEquals(0f, slider.valueFrom, 0f)
                         assertEquals(50f, slider.valueTo, 0f)
                         assertEquals(1f, slider.stepSize, 0f)
-                        assertEquals(initialStrength, slider.value, 0f)
+                        assertEquals(savedStrength ?: 2f, slider.value, 0f)
                         slider.layoutDirection = View.LAYOUT_DIRECTION_LTR
                         val previousStrength = slider.value
                         dragSlider(row, slider)
@@ -80,9 +82,9 @@ class RouteOffsetPreferencesTest {
     }
 
     @Test
-    fun zeroDisablesSaltAndSliderStrengthIsReadWithoutASecondSwitch() {
+    fun saltDefaultsToTwoMetersAndAnExplicitZeroStillDisablesIt() {
         withIsolatedPreferences("route_offset_regression") { context, preferences ->
-            assertEquals(0.0, RouteOffsetPreferences.maximumMeters(context), 0.0)
+            assertEquals(2.0, RouteOffsetPreferences.maximumMeters(context), 0.0)
 
             preferences.edit().putFloat("setting_route_offset_strength", 17f).commit()
             assertEquals(17.0, RouteOffsetPreferences.maximumMeters(context), 0.0)

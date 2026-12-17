@@ -11,7 +11,7 @@ import com.suku616miao.meow.miaowuwu.ui.InlineSliderPreference
 object RouteOffsetPreferences {
     private const val ENABLED_KEY = "setting_route_random_offset"
     private const val STRENGTH_KEY = "setting_route_offset_strength"
-    private const val DEFAULT_STRENGTH_METERS = 0f
+    private const val DEFAULT_STRENGTH_METERS = 2f
 
     @JvmStatic
     fun addStrengthSlider(fragment: PreferenceFragmentCompat) {
