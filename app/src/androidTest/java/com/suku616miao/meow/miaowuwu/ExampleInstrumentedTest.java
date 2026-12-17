@@ -21,6 +21,10 @@ public class ExampleInstrumentedTest {
     public void useAppContext() {
         // Context of the app under test.
         Context appContext = InstrumentationRegistry.getInstrumentation().getTargetContext();
-        assertEquals("com.suku616miao.meow.miaowuwu", appContext.getPackageName());
+        String expectedPackageName = "com.suku616miao.meow.miaowuwu";
+        if (BuildConfig.DEBUG) {
+            expectedPackageName += ".debug";
+        }
+        assertEquals(expectedPackageName, appContext.getPackageName());
     }
 }

@@ -61,6 +61,7 @@ android {
             multiDexEnabled = true
         }
         debug {
+            applicationIdSuffix '.debug'
             signingConfig = signingConfigs.debug
         }
     }
