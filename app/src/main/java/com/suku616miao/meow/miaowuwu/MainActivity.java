@@ -29,13 +29,10 @@ import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import android.provider.Settings;
 import android.text.TextUtils;
-import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
-import android.view.Window;
-import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageButton;
@@ -107,13 +104,14 @@ import com.suku616miao.meow.miaowuwu.utils.MapUtils;
 import com.suku616miao.meow.miaowuwu.route.RouteEditor;
 import com.suku616miao.meow.miaowuwu.route.RoutePoint;
 import com.suku616miao.meow.miaowuwu.update.ReleaseVersion;
+import com.suku616miao.meow.miaowuwu.update.UpdateDialog;
+import com.suku616miao.meow.miaowuwu.update.UpdatePreferences;
 import com.suku616miao.meow.miaowuwu.ui.AppNavigationController;
 import com.suku616miao.meow.miaowuwu.ui.ConsentFragment;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import com.elvishew.xlog.XLog;
 
-import io.noties.markwon.Markwon;
 import okhttp3.Call;
 import okhttp3.Callback;
 import okhttp3.OkHttpClient;
@@ -1540,7 +1538,9 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
                         if (isDestroyed()) return;
                         try {
                             JSONObject getRetJson = new JSONObject(resp);
-                            if (ReleaseVersion.isNewer(getRetJson.getString("tag_name"), BuildConfig.VERSION_NAME)) {
+                            String tagName = getRetJson.getString("tag_name");
+                            if (ReleaseVersion.shouldNotify(tagName, BuildConfig.VERSION_NAME,
+                                    UpdatePreferences.ignoredVersion(MainActivity.this), result)) {
                                 JSONArray jsonArray = getRetJson.getJSONArray("assets");
                                 JSONObject jsonObject = findApkAsset(jsonArray, "browser_download_url");
                                 if (jsonObject == null) {
@@ -1552,6 +1552,7 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
                                 String filename = jsonObject.getString("name");
 
                                 showUpdateDialog(
+                                        tagName,
                                         getRetJson.getString("name"),
                                         getRetJson.getString("created_at"),
                                         getRetJson.getString("target_commitish"),
@@ -1624,7 +1625,8 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
                             String releaseName = getRetJson.optString("name");
                             String tagName = getRetJson.optString("tag_name");
 
-                            if (ReleaseVersion.isNewer(tagName, BuildConfig.VERSION_NAME)) {
+                            if (ReleaseVersion.shouldNotify(tagName, BuildConfig.VERSION_NAME,
+                                    UpdatePreferences.ignoredVersion(MainActivity.this), result)) {
                                 JSONObject assets = getRetJson.optJSONObject("assets");
                                 JSONArray links = assets != null ? assets.optJSONArray("links") : null;
                                 JSONObject targetLink = findApkAsset(links, "url");
@@ -1642,6 +1644,7 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
                                 String commitStr = commitObj != null ? commitObj.optString("short_id") : "";
 
                                 showUpdateDialog(
+                                        tagName,
                                         releaseName,
                                         getRetJson.optString("created_at"),
                                         commitStr,
@@ -1692,40 +1695,13 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
         return null;
     }
 
-    private void showUpdateDialog(String title, String createdAt, String commit, String body, String downloadUrl, String filename) {
-        final android.app.AlertDialog alertDialog = new android.app.AlertDialog.Builder(MainActivity.this).create();
-        alertDialog.show();
-        alertDialog.setCancelable(false);
-        Window window = alertDialog.getWindow();
-        if (window != null) {
-            window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);      // 防止出现闪屏
-            window.setContentView(R.layout.update);
-            window.setGravity(Gravity.CENTER);
-            window.setWindowAnimations(R.style.DialogAnimFadeInFadeOut);
-
-            TextView updateTitle = window.findViewById(R.id.update_title);
-            updateTitle.setText(title);
-            TextView updateTime = window.findViewById(R.id.update_time);
-            updateTime.setText(createdAt);
-            TextView updateCommit = window.findViewById(R.id.update_commit);
-            updateCommit.setText(commit);
-
-            TextView updateContent = window.findViewById(R.id.update_content);
-            final Markwon markwon = Markwon.create(MainActivity.this);
-            markwon.setMarkdown(updateContent, body);
-
-            Button updateCancel = window.findViewById(R.id.update_ignore);
-            updateCancel.setOnClickListener(v -> alertDialog.cancel());
-
-            mUpdateFilename = filename;
-
-            Button updateAgree = window.findViewById(R.id.update_agree);
-            updateAgree.setOnClickListener(v -> {
-                alertDialog.cancel();
-                GoUtils.DisplayToast(MainActivity.this, getResources().getString(R.string.update_downloading));
-                downloadNewVersion(downloadUrl);
-            });
-        }
+    private void showUpdateDialog(String tag, String title, String createdAt, String commit, String body,
+                                  String downloadUrl, String filename) {
+        mUpdateFilename = filename;
+        UpdateDialog.show(this, tag, title, createdAt, commit, body, () -> {
+            GoUtils.DisplayToast(this, getString(R.string.update_downloading));
+            downloadNewVersion(downloadUrl);
+        });
     }
 
     private void downloadNewVersion(String url) {

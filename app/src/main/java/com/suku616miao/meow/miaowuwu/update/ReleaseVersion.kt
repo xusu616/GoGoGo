@@ -28,5 +28,12 @@ data class ReleaseVersion(val major: Long, val minor: Long, val patch: Long) : C
             val release = requireNotNull(parse(releaseTag)) { "Invalid stable release tag: $releaseTag" }
             return release > current
         }
+
+        @JvmStatic
+        fun shouldNotify(releaseTag: String, currentVersion: String, ignoredTag: String?, manualCheck: Boolean): Boolean {
+            if (!isNewer(releaseTag, currentVersion)) return false
+            val ignored = ignoredTag?.let(::parse)
+            return manualCheck || parse(releaseTag) != ignored
+        }
     }
 }

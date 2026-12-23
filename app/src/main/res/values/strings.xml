@@ -142,6 +142,7 @@
     <string name="update_last">恭喜，影梭已是最新版</string>
     <string name="update_download">立即下载</string>
     <string name="update_ignore">忽略一次</string>
+    <string name="update_ignore_version">忽略此版本</string>
     <string name="update_time">更新时间：</string>
     <string name="update_commit">提交信息：</string>
 </resources>

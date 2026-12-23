@@ -27,4 +27,22 @@ class ReleaseVersionTest {
             assertThrows(IllegalArgumentException::class.java) { ReleaseVersion.isNewer(tag, "1.13.1") }
         }
     }
+
+    @Test fun ignoredVersionIsSkippedOnlyForAutomaticChecks() {
+        assertFalse(ReleaseVersion.shouldNotify("v1.14.3", "1.14.2", "v1.14.3", false))
+        assertFalse(ReleaseVersion.shouldNotify("1.14.3", "1.14.2", "v1.14.3", false))
+        assertTrue(ReleaseVersion.shouldNotify("v1.14.3", "1.14.2", "v1.14.3", true))
+    }
+
+    @Test fun ignoringOneReleaseStillAllowsOtherNewerReleases() {
+        assertTrue(ReleaseVersion.shouldNotify("v1.14.4", "1.14.2", "v1.14.3", false))
+        assertTrue(ReleaseVersion.shouldNotify("v1.14.3", "1.14.2", "v1.14.4", false))
+        assertTrue(ReleaseVersion.shouldNotify("v1.14.3", "1.14.2", null, false))
+        assertTrue(ReleaseVersion.shouldNotify("v1.14.3", "1.14.2", "invalid", false))
+    }
+
+    @Test fun manualChecksStillRejectOlderAndCurrentVersions() {
+        assertFalse(ReleaseVersion.shouldNotify("v1.14.2", "1.14.3", null, true))
+        assertFalse(ReleaseVersion.shouldNotify("v1.14.3", "1.14.3", null, true))
+    }
 }
