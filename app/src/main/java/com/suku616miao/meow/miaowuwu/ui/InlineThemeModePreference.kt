@@ -16,7 +16,7 @@ class InlineThemeModePreference(context: Context, private val onSelect: (Boolean
 
     override fun onBindViewHolder(holder: PreferenceViewHolder) {
         super.onBindViewHolder(holder)
-        val options = holder.findViewById(R.id.ui_theme_mode_options) as RadioGroup
+        val options = holder.itemView as RadioGroup
         options.setOnCheckedChangeListener(null)
         options.check(if (UiPreferences.darkTheme(context)) R.id.ui_theme_night else R.id.ui_theme_day)
         options.setOnCheckedChangeListener { _, checkedId -> onSelect(checkedId == R.id.ui_theme_night) }
