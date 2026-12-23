@@ -1,3 +1,4 @@
 <resources>
     <item name="ui_color_binding" type="id" />
+    <item name="search_results_shown" type="id" />
 </resources>

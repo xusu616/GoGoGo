@@ -51,6 +51,7 @@ import androidx.annotation.NonNull;
 import androidx.appcompat.app.ActionBarDrawerToggle;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.widget.SearchView;
+import com.suku616miao.meow.miaowuwu.ui.SearchResultTransition;
 import androidx.appcompat.widget.Toolbar;
 import androidx.core.view.GravityCompat;
 import androidx.drawerlayout.widget.DrawerLayout;
@@ -399,6 +400,8 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
     protected void onDestroy() {
         XLog.i("MainActivity: onDestroy");
         if (!mInitialized) { super.onDestroy(); return; }
+        SearchResultTransition.reset(mSearchLayout);
+        SearchResultTransition.reset(mHistoryLayout);
         mNavigation.destroy();
         mOkHttpClient.dispatcher().cancelAll();
         mGeoCoder.destroy();
@@ -490,13 +493,13 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
         searchItem.setOnActionExpandListener(new  MenuItem.OnActionExpandListener() {
             @Override
             public boolean onMenuItemActionCollapse(MenuItem item) {
-                mSearchLayout.setVisibility(View.INVISIBLE);
-                mHistoryLayout.setVisibility(View.INVISIBLE);
+                SearchResultTransition.hide(mSearchLayout);
+                SearchResultTransition.hide(mHistoryLayout);
                 return true;  // Return true to collapse action view
             }
             @Override
             public boolean onMenuItemActionExpand(MenuItem item) {
-                mSearchLayout.setVisibility(View.INVISIBLE);
+                SearchResultTransition.reset(mSearchLayout);
                 //展示搜索历史
                 List<Map<String, Object>> data = getSearchHistory();
 
@@ -518,7 +521,7 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
                                     R.id.search_longitude,
                                     R.id.search_latitude});
                     mSearchHistoryList.setAdapter(simAdapt);
-                    mHistoryLayout.setVisibility(View.VISIBLE);
+                    SearchResultTransition.show(mHistoryLayout);
                 }
 
                 return true;  // Return true to expand action view
@@ -553,7 +556,7 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
 
                     DataBaseHistorySearch.saveHistorySearch(mSearchHistoryDB, contentValues);
                     clearSelectedMarker();
-                    mSearchLayout.setVisibility(View.INVISIBLE);
+                    SearchResultTransition.hide(mSearchLayout);
                 } catch (Exception e) {
                     GoUtils.DisplayToast(MainActivity.this, getResources().getString(R.string.app_error_search));
                     XLog.d(getResources().getString(R.string.app_error_search));
@@ -566,7 +569,7 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
             public boolean onQueryTextChange(String newText) {
                 //当输入框内容改变的时候回调
                 //搜索历史置为不可见
-                mHistoryLayout.setVisibility(View.INVISIBLE);
+                SearchResultTransition.reset(mHistoryLayout);
 
                 if (newText != null && !newText.isEmpty() && !TextUtils.isEmpty(mCurrentCity)) {
                     try {
@@ -590,8 +593,8 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
             EditText et = findViewById(androidx.appcompat.R.id.search_src_text);
             et.setText("");
             searchView.setQuery("", false);
-            mSearchLayout.setVisibility(View.INVISIBLE);
-            mHistoryLayout.setVisibility(View.VISIBLE);
+            SearchResultTransition.reset(mSearchLayout);
+            SearchResultTransition.show(mHistoryLayout);
         });
 
         com.suku616miao.meow.miaowuwu.ui.UiPreferences.applyViewColors(searchView);
@@ -1359,7 +1362,7 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
             contentValues.put(DataBaseHistorySearch.DB_COLUMN_TIMESTAMP, System.currentTimeMillis() / 1000);
 
             DataBaseHistorySearch.saveHistorySearch(mSearchHistoryDB, contentValues);
-            mSearchLayout.setVisibility(View.INVISIBLE);
+            SearchResultTransition.hide(mSearchLayout);
             searchItem.collapseActionView();
         });
         //搜索历史列表的点击监听
@@ -1383,7 +1386,7 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
                 double[] latLng = MapUtils.bd2wgs(mMarkLatLngMap.longitude, mMarkLatLngMap.latitude);
 
                 //设置列表不可见
-                mHistoryLayout.setVisibility(View.INVISIBLE);
+                SearchResultTransition.hide(mHistoryLayout);
                 searchItem.collapseActionView();
                 //更新表
                 ContentValues contentValues = new ContentValues();
@@ -1434,7 +1437,7 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
                                                 DataBaseHistorySearch.DB_COLUMN_LATITUDE_CUSTOM}, // 与下面数组元素要一一对应
                                         new int[] {R.id.search_key, R.id.search_description, R.id.search_timestamp, R.id.search_isLoc, R.id.search_longitude, R.id.search_latitude});
                                 mSearchHistoryList.setAdapter(simAdapt);
-                                mHistoryLayout.setVisibility(View.VISIBLE);
+                                SearchResultTransition.show(mHistoryLayout);
                             }
                         } catch (Exception e) {
                             XLog.e("ERROR: delete database error");
@@ -1450,6 +1453,9 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
         //设置搜索建议返回值监听
         mSuggestionSearch = SuggestionSearch.newInstance();
         mSuggestionSearch.setOnGetSuggestionResultListener(suggestionResult -> {
+            // Ignore replies that arrive after the search UI was closed or cleared.
+            if (!mMapMenuVisible || searchItem == null || !searchItem.isActionViewExpanded()
+                    || TextUtils.isEmpty(searchView.getQuery())) return;
             if (suggestionResult == null || suggestionResult.getAllSuggestions() == null) {
                 GoUtils.DisplayToast(this,getResources().getString(R.string.app_search_null));
             } else {
@@ -1463,7 +1469,7 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
                         new int[] {R.id.poi_name, R.id.poi_address, R.id.poi_longitude, R.id.poi_latitude});
                 mSearchList.setAdapter(simAdapt);
                 // mSearchList.setVisibility(View.VISIBLE);
-                mSearchLayout.setVisibility(View.VISIBLE);
+                SearchResultTransition.show(mSearchLayout);
             }
         });
     }
