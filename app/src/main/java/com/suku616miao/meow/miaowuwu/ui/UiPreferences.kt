@@ -8,6 +8,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.appcompat.widget.SwitchCompat
 import androidx.appcompat.widget.SearchView
 import androidx.appcompat.widget.Toolbar
@@ -23,6 +24,7 @@ import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.slider.Slider
 import com.google.android.material.chip.Chip
 import com.google.android.material.navigation.NavigationView
+import com.google.android.material.radiobutton.MaterialRadioButton
 import com.google.android.material.shape.MaterialShapeDrawable
 import com.google.android.material.textfield.TextInputLayout
 import com.suku616miao.meow.miaowuwu.R
@@ -37,6 +39,8 @@ object UiPreferences {
     const val ROUTE_PANEL_BLACK_BACKGROUND = "route_panel_black_background"
     const val KEEP_MAP_STILL_ON_ROUTE_PANEL = "keep_map_still_on_route_panel"
     const val DEFAULT_KEEP_MAP_STILL_ON_ROUTE_PANEL = false
+    const val FOLLOW_SYSTEM_THEME = "follow_system_theme"
+    const val DARK_THEME = "dark_theme"
     fun prefs(context: Context) = context.getSharedPreferences("ui_settings", Context.MODE_PRIVATE)
     fun backEnabled(context: Context) = prefs(context).getBoolean("predictive_back", true)
     fun backStrength(context: Context) = prefs(context).getFloat("back_strength", 0.6f)
@@ -52,6 +56,14 @@ object UiPreferences {
     fun stiffness(context: Context) = prefs(context).getFloat("spring_stiffness", DEFAULT_SPRING_STIFFNESS)
     fun damping(context: Context) = prefs(context).getFloat("spring_damping", DEFAULT_SPRING_DAMPING)
     fun seed(context: Context) = prefs(context).getInt("theme_color", ORIGINAL_COLOR)
+    fun followSystemTheme(context: Context) = prefs(context).getBoolean(FOLLOW_SYSTEM_THEME, true)
+    fun darkTheme(context: Context) = prefs(context).getBoolean(DARK_THEME,
+        context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES)
+    @JvmStatic fun nightMode(context: Context) = when {
+        followSystemTheme(context) -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+        darkTheme(context) -> AppCompatDelegate.MODE_NIGHT_YES
+        else -> AppCompatDelegate.MODE_NIGHT_NO
+    }
 
     @JvmStatic fun applyTheme(context: android.app.Activity) {
         context.setTheme(R.style.AppTheme)
@@ -124,6 +136,9 @@ object UiPreferences {
                 view.thumbTintList = selectionColors(palette.onPrimary, palette.outline)
                 view.trackTintList = selectionColors(palette.primary, palette.high)
                 view.trackDecorationTintList = selectionColors(Color.TRANSPARENT, palette.outline)
+            }
+            is MaterialRadioButton -> if (custom) {
+                view.buttonTintList = selectionColors(palette.primary, palette.onSurface)
             }
             is SwitchCompat -> if (custom) {
                 view.thumbTintList = selectionColors(palette.primary, palette.outline)

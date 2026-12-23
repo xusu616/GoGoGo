@@ -1,6 +1,7 @@
 package com.suku616miao.meow.miaowuwu.ui
 
 import android.os.Bundle
+import androidx.appcompat.app.AppCompatActivity
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceFragmentCompat
@@ -19,6 +20,30 @@ class UiSettingsFragment : PreferenceFragmentCompat() {
                 savedInstanceState.getFloat("theme_pending_whiteness"), savedInstanceState.getFloat("theme_pending_value"))
         } else ThemeColor.fromArgb(UiPreferences.seed(context))
         preferenceScreen = preferenceManager.createPreferenceScreen(context)
+        val theme = PreferenceCategory(context).apply { setTitle(R.string.ui_theme_mode); isIconSpaceReserved = false }
+        preferenceScreen.addPreference(theme)
+        val themeOptions = InlineThemeModePreference(context) { dark ->
+            prefs.edit().putBoolean(UiPreferences.DARK_THEME, dark).apply()
+            applyNightMode()
+        }.apply { isVisible = !UiPreferences.followSystemTheme(context) }
+        theme.addPreference(MaterialSwitchPreference(context).apply {
+            key = UiPreferences.FOLLOW_SYSTEM_THEME
+            setTitle(R.string.ui_follow_system_theme)
+            setDefaultValue(true)
+            isIconSpaceReserved = false
+            setOnPreferenceChangeListener { _, value ->
+                val followSystem = value as Boolean
+                val editor = prefs.edit().putBoolean(UiPreferences.FOLLOW_SYSTEM_THEME, followSystem)
+                if (!followSystem && !prefs.contains(UiPreferences.DARK_THEME)) {
+                    editor.putBoolean(UiPreferences.DARK_THEME, UiPreferences.darkTheme(context))
+                }
+                editor.apply()
+                themeOptions.isVisible = !followSystem
+                applyNightMode()
+                true
+            }
+        })
+        theme.addPreference(themeOptions)
         val motion = PreferenceCategory(context).apply { setTitle(R.string.ui_motion); isIconSpaceReserved = false }
         preferenceScreen.addPreference(motion)
         motion.addPreference(MaterialSwitchPreference(context).apply {
@@ -119,6 +144,10 @@ class UiSettingsFragment : PreferenceFragmentCompat() {
         if (UiPreferences.seed(requireContext()) == seed) return
         UiPreferences.prefs(requireContext()).edit().putInt("theme_color", seed).apply()
         requireActivity().recreate()
+    }
+
+    private fun applyNightMode() {
+        (requireActivity() as AppCompatActivity).delegate.localNightMode = UiPreferences.nightMode(requireContext())
     }
 
 }
