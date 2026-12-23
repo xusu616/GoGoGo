@@ -12,16 +12,15 @@
 
         <com.google.android.material.appbar.AppBarLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:theme="@style/AppTheme.AppBarOverlay">
+            android:layout_height="wrap_content">
 
             <com.google.android.material.appbar.MaterialToolbar
                 android:id="@+id/toolbar"
                 android:layout_width="match_parent"
                 android:layout_height="?attr/actionBarSize"
-                android:background="?attr/colorSurface"
-                app:titleTextColor="?attr/colorOnSurface"
-                app:navigationIconTint="?attr/colorOnSurface"
+                android:background="?attr/colorPrimaryContainer"
+                app:titleTextColor="?attr/colorOnPrimaryContainer"
+                app:navigationIconTint="?attr/colorOnPrimaryContainer"
                 app:popupTheme="@style/AppTheme.PopupOverlay" />
 
         </com.google.android.material.appbar.AppBarLayout>
@@ -56,7 +55,7 @@
             android:id="@+id/search_linear"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="#ddffffff"
+            android:background="?attr/colorSurfaceContainerLow"
             android:visibility="gone"
             android:layout_marginTop="?attr/actionBarSize">
             <ListView
@@ -71,7 +70,7 @@
             android:id="@+id/search_history_linear"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="#ddffffff"
+            android:background="?attr/colorSurfaceContainerLow"
             android:visibility="gone"
             android:layout_marginTop="?attr/actionBarSize">
             <ListView

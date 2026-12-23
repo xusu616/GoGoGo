@@ -594,6 +594,8 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
             mHistoryLayout.setVisibility(View.VISIBLE);
         });
 
+        com.suku616miao.meow.miaowuwu.ui.UiPreferences.applyViewColors(searchView);
+        com.suku616miao.meow.miaowuwu.ui.UiPreferences.applyViewColors(findViewById(R.id.toolbar));
         return true;
     }
 

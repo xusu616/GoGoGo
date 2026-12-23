@@ -9,7 +9,9 @@ import android.view.ViewGroup
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import androidx.appcompat.widget.SwitchCompat
+import androidx.appcompat.widget.SearchView
 import androidx.appcompat.widget.Toolbar
+import androidx.core.widget.ImageViewCompat
 import androidx.core.graphics.ColorUtils
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
@@ -82,14 +84,16 @@ object UiPreferences {
                 view.setTextColor(selectionColors(palette.onPrimaryContainer, palette.onSurface))
             }
             is Toolbar -> {
-                view.setBackgroundColor(palette.primary)
-                view.setTitleTextColor(palette.onPrimary)
-                view.setSubtitleTextColor(palette.onPrimary)
-                view.navigationIcon?.mutate()?.setTint(palette.onPrimary)
-                for (index in 0 until view.menu.size()) view.menu.getItem(index).icon?.mutate()?.setTint(palette.onPrimary)
+                view.setBackgroundColor(palette.primaryContainer)
+                view.setTitleTextColor(palette.onPrimaryContainer)
+                view.setSubtitleTextColor(palette.onPrimaryContainer)
+                view.navigationIcon?.mutate()?.setTint(palette.onPrimaryContainer)
+                view.collapseIcon?.mutate()?.setTint(palette.onPrimaryContainer)
+                view.overflowIcon?.mutate()?.setTint(palette.onPrimaryContainer)
+                for (index in 0 until view.menu.size()) view.menu.getItem(index).icon?.mutate()?.setTint(palette.onPrimaryContainer)
             }
-            is NavigationView -> if (custom) {
-                (view.background as? MaterialShapeDrawable)?.fillColor = ColorStateList.valueOf(palette.high)
+            is NavigationView -> {
+                (view.background as? MaterialShapeDrawable)?.fillColor = ColorStateList.valueOf(palette.low)
                 view.itemIconTintList = selectionColors(palette.primary, palette.onSurface)
                 view.itemTextColor = selectionColors(palette.primary, palette.onSurface)
             }
@@ -104,9 +108,8 @@ object UiPreferences {
                 view.rippleColor = ColorStateList.valueOf(ColorUtils.setAlphaComponent(palette.primary, 32))
             }
             is FloatingActionButton -> {
-                val lightRoles = MaterialColors.getColorRoles(seed(view.context), true)
-                view.backgroundTintList = ColorStateList.valueOf(lightRoles.accentContainer)
-                view.imageTintList = ColorStateList.valueOf(lightRoles.onAccentContainer)
+                view.backgroundTintList = ColorStateList.valueOf(palette.primaryContainer)
+                view.imageTintList = ColorStateList.valueOf(palette.onPrimaryContainer)
             }
             is MaterialCardView -> if (custom) {
                 view.setCardBackgroundColor(palette.high)
@@ -127,10 +130,23 @@ object UiPreferences {
                 view.trackTintList = selectionColors(palette.primaryContainer, palette.high)
             }
         }
+        if (view.id == R.id.search_linear || view.id == R.id.search_history_linear) {
+            view.setBackgroundColor(palette.low)
+        }
         if (view is ViewGroup) {
             for (index in 0 until view.childCount) applyViewColors(view.getChildAt(index), palette, custom)
         }
-        if (view is Toolbar && custom) tintHeaderText(view, palette.onPrimary)
+        if (view is Toolbar) tintHeaderText(view, palette.onPrimaryContainer)
+        if (view is SearchView) {
+            tintHeaderText(view, palette.onPrimaryContainer)
+            view.findViewById<TextView>(androidx.appcompat.R.id.search_src_text).setHintTextColor(
+                ColorUtils.setAlphaComponent(palette.onPrimaryContainer, 179))
+            for (id in intArrayOf(androidx.appcompat.R.id.search_button, androidx.appcompat.R.id.search_close_btn,
+                androidx.appcompat.R.id.search_go_btn, androidx.appcompat.R.id.search_voice_btn,
+                androidx.appcompat.R.id.search_mag_icon)) {
+                ImageViewCompat.setImageTintList(view.findViewById(id), ColorStateList.valueOf(palette.onPrimaryContainer))
+            }
+        }
         if (view is RecyclerView && custom && view.getTag(R.id.ui_color_binding) == null) {
             // Preference rows are bound after the Fragment root is created and recycled while scrolling.
             val listener = object : RecyclerView.OnChildAttachStateChangeListener {
@@ -141,15 +157,18 @@ object UiPreferences {
             view.addOnChildAttachStateChangeListener(listener)
         }
         // The drawer header sits on a colored surface, not the page surface.
-        if (view is NavigationView && custom && view.headerCount > 0) {
+        if (view is NavigationView && view.headerCount > 0) {
             val header = view.getHeaderView(0)
-            header.setBackgroundColor(palette.primary)
-            tintHeaderText(header, palette.onPrimary)
+            header.setBackgroundColor(palette.primaryContainer)
+            tintHeaderText(header, palette.onPrimaryContainer)
         }
     }
 
     private fun tintHeaderText(view: View, color: Int) {
-        if (view is TextView) view.setTextColor(color)
+        if (view is TextView) {
+            view.setTextColor(color)
+            view.compoundDrawableTintList = ColorStateList.valueOf(color)
+        }
         if (view is ViewGroup) for (index in 0 until view.childCount) tintHeaderText(view.getChildAt(index), color)
     }
 
@@ -174,6 +193,8 @@ class UiColors(private val context: Context) {
     val primaryContainer = if (custom) roles.accentContainer else color(com.google.android.material.R.attr.colorPrimaryContainer)
     val onPrimaryContainer = if (custom) roles.onAccentContainer else color(com.google.android.material.R.attr.colorOnPrimaryContainer)
     val onSurface = color(com.google.android.material.R.attr.colorOnSurface)
+    val low = if (custom) ColorUtils.blendARGB(color(com.google.android.material.R.attr.colorSurfaceContainerLow), primary, 0.08f)
+        else color(com.google.android.material.R.attr.colorSurfaceContainerLow)
     val high = if (custom) ColorUtils.blendARGB(color(com.google.android.material.R.attr.colorSurfaceContainerHigh), primary, 0.08f)
         else color(com.google.android.material.R.attr.colorSurfaceContainerHigh)
     val outline = color(com.google.android.material.R.attr.colorOutline)
