@@ -57,6 +57,14 @@ object UiPreferences {
     fun damping(context: Context) = prefs(context).getFloat("spring_damping", DEFAULT_SPRING_DAMPING)
     fun seed(context: Context) = prefs(context).getInt("theme_color", ORIGINAL_COLOR)
     fun followSystemTheme(context: Context) = prefs(context).getBoolean(FOLLOW_SYSTEM_THEME, true)
+    fun setFollowSystemTheme(context: Context, followSystem: Boolean) {
+        val editor = prefs(context).edit().putBoolean(FOLLOW_SYSTEM_THEME, followSystem)
+        if (!followSystem) {
+            val dark = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+            editor.putBoolean(DARK_THEME, dark)
+        }
+        editor.apply()
+    }
     fun darkTheme(context: Context) = prefs(context).getBoolean(DARK_THEME,
         context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES)
     @JvmStatic fun nightMode(context: Context) = when {

@@ -33,11 +33,7 @@ class UiSettingsFragment : PreferenceFragmentCompat() {
             isIconSpaceReserved = false
             setOnPreferenceChangeListener { _, value ->
                 val followSystem = value as Boolean
-                val editor = prefs.edit().putBoolean(UiPreferences.FOLLOW_SYSTEM_THEME, followSystem)
-                if (!followSystem && !prefs.contains(UiPreferences.DARK_THEME)) {
-                    editor.putBoolean(UiPreferences.DARK_THEME, UiPreferences.darkTheme(context))
-                }
-                editor.apply()
+                UiPreferences.setFollowSystemTheme(context, followSystem)
                 themeOptions.isVisible = !followSystem
                 applyNightMode()
                 true
